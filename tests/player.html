@@ -1,0 +1,26 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alpine dusk</title>
+<style>
+body{background:#1a1929;color:#f7f6ff;margin:0;font:16px system-ui} h1,p{padding:0 20px}
+section{transform:translateZ(0);overflow:hidden}video{width:100%;max-height:320px}
+</style>
+<h1>Alpine dusk</h1>
+<section><video muted playsinline autoplay controls poster="/art.jpg"></video></section>
+<p>Local silent playback test</p>
+<script>
+const video=document.querySelector('video'),canvas=document.createElement('canvas');
+canvas.width=960;canvas.height=540;
+const context=canvas.getContext('2d'),img=new Image();
+img.onload=()=>{
+  const paint=()=>context.drawImage(img,0,0,960,540);
+  paint();
+  video.srcObject=canvas.captureStream(8);
+  setInterval(paint,200);
+  video.play().catch(()=>{});
+  if('mediaSession' in navigator){
+    navigator.mediaSession.metadata=new MediaMetadata({title:'Alpine dusk',artist:'One Browser',artwork:[{src:'/art.jpg',sizes:'960x540',type:'image/jpeg'}]});
+  }
+};
+img.src='/art.jpg';
+</script>

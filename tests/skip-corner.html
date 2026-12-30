@@ -1,0 +1,58 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Corner skip test</title>
+<style>
+body{background:#15151f;color:white;font:16px system-ui;margin:0}
+#movie_player{max-width:910px;aspect-ratio:16/9;background:#39364b;position:relative;margin:12px auto}
+button{background:#12111c;border:0;border-radius:26px;padding:9px 15px;color:white}
+.corner{position:absolute;right:3%;bottom:14%}
+.waiting{display:none}
+pre{font:15px/1.6 monospace;margin:18px}
+</style>
+<script src="/simulate-youtube.js"></script>
+<section id="movie_player">
+  <button id="outside">Skip</button>
+  <button class="corner" id="intro">Skip Intro</button>
+  <button class="corner" id="next">Next</button>
+  <button class="corner" id="learn">Learn more</button>
+  <button class="corner" disabled id="skip">Skip</button>
+</section>
+<pre id="report">Waiting for controls…</pre>
+<script>
+const results=[], report=document.querySelector('#report');
+const root=document.querySelector('#movie_player');
+let unexpected=0, started;
+for(const b of root.querySelectorAll('button:not(#skip)'))b.onclick=()=>{unexpected++;};
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function check(name,button,reveal,delay=0){
+  let time,painted=false;
+  function listen(){
+    button.onclick=()=>{time=performance.now()-started;button.hidden=true;};
+  }
+  if(delay)setTimeout(listen,delay);else listen();
+  started=performance.now();
+  reveal();
+  requestAnimationFrame(()=>{if(!button.hidden)painted=true;});
+  for(let n=0;time===undefined&&n<55;n++)await wait(20);
+  results.push(name+' '+(time===undefined?'MISSED':time.toFixed(1)+' ms')+(painted?' visible':' before frame'));
+  button.remove();report.textContent=results.join('\n');
+}
+(async()=>{
+  await wait(400);
+  const original=document.querySelector('#skip');
+  await check('Enabled',original,()=>{original.disabled=false;});
+  const styled=original.cloneNode(true);styled.className='corner waiting';styled.hidden=false;
+  root.append(styled);await wait(155);
+  await check('CSS reveal',styled,()=>styled.classList.remove('waiting'));
+  const added=document.createElement('button');
+  added.className='corner';added.innerHTML='<span>Skip</span><svg width="8" height="8"></svg>';
+  await check('Inserted',added,()=>root.append(added));
+  const label=added.cloneNode(true);label.hidden=false;label.textContent='Wait';root.append(label);await wait(140);
+  await check('Text change',label,()=>{label.firstChild.data='Skip';});
+  const late=added.cloneNode(true);late.hidden=false;
+  await check('Late listener',late,()=>root.append(late),45);
+  results.push('Unrelated clicks '+unexpected);
+  report.textContent=results.join('\n');
+  document.title='Corner test complete';
+})();
+</script>

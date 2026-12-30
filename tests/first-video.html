@@ -1,0 +1,53 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>First video test</title>
+<style>body{font:18px system-ui;color:white;background:#222;padding:1em}video{width:100%;max-height:180px}pre{white-space:pre-wrap}</style>
+<h2>Local player</h2>
+<section id="movie_player"><video class="html5-main-video" muted autoplay playsinline></video></section>
+<pre></pre>
+<script>
+const first='/watch?v=firsttest01&list=playlist&t=42s';
+const play=()=>{
+  const video=document.querySelector('video'),canvas=document.createElement('canvas');
+  const ctx=canvas.getContext('2d');
+  setInterval(()=>{
+    ctx.fillStyle='#22846c';ctx.fillRect(0,0,300,150);
+    ctx.fillStyle='#fff';ctx.font='22px sans-serif';
+    ctx.fillText('Playing '+video.currentTime.toFixed(1)+'s',68,80);
+  },100);
+  video.srcObject=canvas.captureStream(10);
+  video.play().catch(()=>{});
+};
+function show(value){
+  document.title=value;
+  document.querySelector('pre').textContent=value+'\n'+location.pathname+location.search+
+    '\nFirst reloads: '+(sessionStorage.reloads||0)+'\nSecond loads: '+(sessionStorage.second||0);
+}
+if(location.pathname==='/first-video'){
+  sessionStorage.clear();
+  setTimeout(()=>{
+    history.pushState({},'',first);
+    show('Stalled after in-page navigation');
+  },350);
+}else if(location.search.includes('v=secondtest1')){
+  sessionStorage.second=Number(sessionStorage.second||0)+1;
+  show('Second video');
+  setTimeout(()=>show(sessionStorage.reloads==='1'&&sessionStorage.second==='1'?'Recovery passed':'Repeat detected'),3500);
+}else if(location.search.includes('v=healthytest')){
+  play();
+  setTimeout(()=>show(performance.getEntriesByType('navigation')[0].type!=='reload'&&
+    document.querySelector('video').currentTime>1?'Playing uninterrupted':'Unexpected restart'),3600);
+}else{
+  sessionStorage.reloads=Number(sessionStorage.reloads||0)+1;
+  if(location.pathname+location.search!==first)show('URL changed');
+  else if(performance.getEntriesByType('navigation')[0].type!=='reload')show('Not a reload');
+  else {
+    play();
+    show('First video recovered');
+    setTimeout(()=>{
+      if(document.querySelector('video').currentTime>0)location.assign('/watch?v=secondtest1');
+      else show('Playback did not start');
+    },1800);
+  }
+}
+</script>

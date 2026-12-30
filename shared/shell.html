@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>One Browser</title>
+<style>/*INLINE*/</style>
+</head>
+<body>
+<header>
+  <div id="strip">
+    <div id="tabs"></div>
+    <button data-act="new" title="New tab (Ctrl+T)" data-icon="plus"></button>
+    <div class="drag"></div>
+    <div id="win">
+      <button data-act="min" title="Minimize" data-icon="minus"></button>
+      <button data-act="max" title="Maximize or restore" data-icon="square"></button>
+      <button data-act="quit" title="Close" data-icon="x"></button>
+    </div>
+  </div>
+  <div id="toolbar">
+    <button data-act="back" title="Back" data-icon="back"></button>
+    <button data-act="forward" title="Forward" data-icon="forward"></button>
+    <button data-act="reload" title="Reload" data-icon="reload"></button>
+    <button data-act="home" title="Home" data-icon="home"></button>
+    <form id="location">
+      <span id="scheme"></span>
+      <input id="address" placeholder="Search or enter address" aria-label="Address" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+      <button type="button" id="star" data-act="bookmark" data-icon="star" title="Bookmark this page" hidden></button>
+      <button type="button" data-act="protect" title="Privacy protection" data-icon="shield"></button>
+    </form>
+    <button data-act="reader" title="Reader mode" data-icon="book"></button>
+    <button data-act="pip" title="Picture-in-picture" data-icon="float"></button>
+    <button data-act="music" title="Music mode" data-icon="music"></button>
+    <button data-act="skipper" title="Auto-skipper" data-icon="skip"></button>
+    <button data-act="extensions" title="Extensions" data-icon="piece"></button>
+    <button id="tabCount" data-act="tabs" title="Tabs">1</button>
+    <span class="divider"></span>
+    <button data-act="menu" title="Menu" data-icon="menu"></button>
+  </div>
+  <div id="progress"></div>
+</header>
+<main>
+  <div id="scenery"></div>
+  <div id="start">
+    <div id="brand"><span id="logo"></span>One Browser</div>
+    <form id="search">
+      <span data-icon="search"></span>
+      <input id="query" placeholder="Search or enter URL" aria-label="Search the web or enter a URL" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <select id="once" aria-label="Engine for this search only" title="Engine for this search only"></select>
+      <button title="Search" data-icon="forward"></button>
+    </form>
+    <div id="links"></div>
+  </div>
+  <footer>
+    <button data-act="protect"><span data-icon="shield"></span><span id="counter">Protection active</span></button>
+    <button data-act="bookmarks" title="Bookmarks" data-icon="saved" aria-label="Bookmarks"></button>
+    <button data-act="customize" title="Customize new tab"><span data-icon="tune"></span><span>Customize</span></button>
+  </footer>
+</main>
+<aside id="mini" hidden aria-label="Mini player">
+  <div id="art" data-icon="music"></div>
+  <div id="track">
+    <div id="trackName">Now playing</div>
+    <div id="artist"></div>
+    <input type="range" id="timeline" aria-label="Seek" min="0" max="1000" value="0">
+  </div>
+  <div id="playback">
+    <div id="transport">
+      <button data-act="prev" data-icon="prev" title="Previous or back 10 seconds"></button>
+      <button data-act="play" data-icon="play" title="Play or pause"></button>
+      <button data-act="next" data-icon="next" title="Next or forward 10 seconds"></button>
+    </div>
+    <div id="loudness">
+      <button id="speaker" data-act="mute" data-icon="volume" title="Mute"></button>
+      <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="Music volume">
+    </div>
+  </div>
+  <button data-act="restore" data-icon="expand" title="Maximize"></button>
+</aside>
+<div id="shade" hidden><section id="sheet" role="dialog" aria-modal="true" aria-labelledby="heading"></section></div>
+<div id="notice" role="status" hidden></div>
+<script>/*CODE*/</script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auto-skipper test</title>
+<style>
+body{background:#181726;color:white;font:16px system-ui;margin:0}
+section{position:relative;max-width:860px;margin:12px auto}
+video{width:100%;height:clamp(280px,50vh,460px);display:block;background:black;object-fit:cover}
+button{background:#212033;color:#fff;padding:10px 16px;border:1px solid #777;border-radius:22px}
+#control{position:absolute;right:14px;bottom:5px}
+p,h2{margin:12px 18px}
+</style>
+<h2>Silent player</h2>
+<section class="video-js vjs-ad-playing">
+  <video muted autoplay playsinline poster="/art.jpg"></video>
+  <button id="control" disabled>Skip ad</button>
+</section>
+<p id="state">Waiting for ad button</p>
+<p><button onclick="display('intro')">Intro</button>
+<button onclick="display('recap')">Recap</button>
+<button onclick="display('sponsor')">Sponsor</button>
+<button onclick="display('ad')">Ad</button></p>
+<script>
+const state=document.getElementById('state'), btn=document.getElementById('control');
+let actions=[];
+function display(type) {
+  btn.hidden=false;
+  btn.textContent='Skip '+type;
+  btn.disabled=false;
+  state.textContent='Watching '+type;
+  btn.onclick=()=>{
+    actions.push(type);
+    btn.hidden=true;
+    state.textContent='Skipped '+type;
+  };
+}
+const video=document.querySelector('video');
+const canvas=document.createElement('canvas');
+canvas.width=640;canvas.height=360;
+const img=new Image();
+img.onload=()=>{
+  const context=canvas.getContext('2d');
+  const draw=()=>context.drawImage(img,0,0,640,360);
+  draw();
+  video.srcObject=canvas.captureStream(5);
+  setInterval(draw,200);
+  video.play().catch(()=>{});
+};
+img.src='/art.jpg';
+setTimeout(()=>display('ad'),1000);
+</script>

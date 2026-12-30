@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' version '8.12.1' }
+
+android {
+    namespace 'app.one.browser'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'app.one.browser'
+        minSdk 26
+        targetSdk 36
+        versionCode 7
+        versionName '1.4.1'
+    }
+    sourceSets.main.assets.srcDirs = ['../.build/assets']
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+}
+dependencies { implementation 'androidx.webkit:webkit:1.14.0' }

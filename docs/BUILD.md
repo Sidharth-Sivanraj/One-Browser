@@ -1,0 +1,86 @@
+# Build and verify One Browser
+
+For installation and feature instructions, see the [user guide](../README.md).
+
+## Verify a download
+
+Download the package and `SHA256SUMS.txt` from the [same release](https://github.com/Sidharth-Sivanraj/One-Browser/releases). Open PowerShell in the download folder. Run the command for your platform's file and compare its full hash to the corresponding line in `SHA256SUMS.txt`.
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\OneBrowser-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\OneBrowser-Android.apk
+Get-Content .\SHA256SUMS.txt
+```
+
+If a hash differs, discard that download. These checksums identify the exact published files. Your own build may differ, especially if signed with a different key. The Windows executable is unsigned. The release APK uses a project-specific signing key.
+
+## Get the source
+
+From PowerShell on Windows, with Git and a current Node.js installed, clone the release and run the shared tests.
+
+```powershell
+git clone --branch v1.4.1 https://github.com/Sidharth-Sivanraj/One-Browser.git
+Set-Location One-Browser
+node --test tests/shield.test.mjs tests/chapters.test.mjs tests/network.test.mjs tests/first-video.test.mjs
+```
+
+Omit `--branch v1.4.1` for the latest development branch. The shared code has no npm installation step. Both platform scripts call `node build.mjs` to create offline assets in `.build/assets`. A first build downloads the platform dependencies.
+
+## Windows x64
+
+Install Visual Studio Build Tools with the Roslyn C# compiler and .NET Framework 4.8. Use the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) to run the browser. The script downloads the pinned WebView2 SDK from NuGet and checks the package hash.
+
+```powershell
+.\windows\build.ps1
+```
+
+Run `dist/OneBrowser/OneBrowser.exe`. The distributable is `dist/OneBrowser-Windows-x64.zip`. Keep the DLLs, assets, license and notices with the executable.
+
+## Android
+
+Install JDK 17, Gradle 8.14, Android SDK Platform 36 and Build Tools 36.0.0. The scripts look for Gradle 8.14 under the user's Gradle wrapper cache or a `gradle` command on PATH. Set `ANDROID_HOME` if the SDK is outside its normal location.
+
+```powershell
+.\android\build.ps1 -Debug
+.\android\build.ps1
+```
+
+The debug script creates `dist/OneBrowser-debug.apk`. The release script creates and verifies `dist/OneBrowser-Android.apk`. Both builds use the same Android package ID, so builds signed with different keys cannot update one another. Use an emulator or separate device if you want to keep the installed GitHub build intact.
+
+The first release build creates a private signing key and password under `.signing`. **Back up both files privately for future updates. Never commit or upload that folder.** A locally generated key cannot sign updates for the published APK.
+
+## Integration tests
+
+In one terminal, start `node tests/fixture.mjs`. This serves local pages and a silent video test on port 41872. In another PowerShell terminal, build and run the isolated Windows application.
+
+```powershell
+.\windows\build.ps1 -TestBuild
+$env:ONE_CHECK_FIRST = '1'
+Start-Process .\.build\win-test\OneBrowser.exe -Wait
+Get-Content .\.build\win-test\results.log
+Remove-Item Env:ONE_CHECK_FIRST
+```
+
+Choose one option per run. With no option the test checks filtering, reader mode, extensions, session cleanup, both floating players and a local proxy. Screenshots and results stay in `.build/win-test`. Stop the fixture with Ctrl+C when finished.
+
+| Environment variable set to `1` | Test |
+| --- | --- |
+| `ONE_CHECK_FIRST` | Stalled first video, URL preservation, second video and healthy playback on the local fixture |
+| `ONE_CHECK_CORNER` or `ONE_CHECK_HANDOFF` | Skip button detection or ad-to-content transition |
+| `ONE_CHECK_SKIPS` | Automatic ads, optional prompts and the off switch |
+| `ONE_CHECK_SAVED` or `ONE_CHECK_STARTUP` | Search and bookmark persistence or first-page timing |
+| `ONE_CHECK_NETWORK` | Local proxy test with a simulated public IP. VPN dialing and Ethernet changes are disabled in the test build. |
+| `ONE_CHECK_LOAD` or `ONE_CHECK_WATCH` | Live website checks with media requests blocked. These options contact external sites. |
+
+On an Android emulator, open `http://10.0.2.2:41872/player`, `/skipper`, `/skip-corner` or `/ad-handoff` at the same host. The release browser only runs first-video recovery for supported YouTube hosts. See [verification notes](../tests/VERIFICATION.md) for test coverage and limitations.
+
+## Source layout
+
+| Directory | Contents |
+| --- | --- |
+| [shared](../shared/) | Browser interface, reader, filter rules, media controls and first-video recovery |
+| [windows](../windows/) | WinForms and WebView2 host, Windows network helpers and packaging |
+| [android](../android/) | Android WebView host, PiP actions, VPN integration and APK build |
+| [tests](../tests/) | Node tests, local pages, Windows test driver and verification results |
+
+The blocklist snapshot in [shared/domains.txt](../shared/domains.txt) is unmodified and accompanied by its [GPL version 3 license](../shared/blocklist-license.txt). To update it, replace the snapshot with the current [Multi PRO mini domains file](https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro.mini-onlydomains.txt), review changes and rebuild both packages. The Windows distribution includes the Microsoft WebView2 SDK license and notices.
