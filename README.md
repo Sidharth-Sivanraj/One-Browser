@@ -1,50 +1,67 @@
 # One Browser
 
-A lightweight browser for **Windows x64 and Android**. Read an article in warm dark mode, keep a video floating over another app, or switch to a small music player. Ad and tracker filters run locally.
+**A lightweight browser for Windows x64 and Android.** One Browser uses Microsoft WebView2 on Windows and Android System WebView on Android. Reusing the device’s web engine keeps the downloads small. Memory use depends on your tabs and the media you play.
 
-**[How to Use](#how-to-use)** &nbsp; · &nbsp; **[Download for Windows](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Windows-x64.zip)** &nbsp; · &nbsp; **[Download for Android](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Android.apk)** &nbsp; · &nbsp; [Release 1.4.1](https://github.com/Sidharth-Sivanraj/One-Browser/releases/tag/v1.4.1) &nbsp; · &nbsp; [SHA-256 checksums](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/SHA256SUMS.txt)
+| Platform | Download 1.4.1 | Setup |
+| --- | --- | --- |
+| Windows x64 | [Windows ZIP · 1.62 MB](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Windows-x64.zip) | [Set up on Windows](#windows-setup) · [Add to desktop, Start or taskbar](#add-one-browser-to-windows) |
+| Android 8 or newer | [Android APK · 1.39 MB](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Android.apk) | [Install on Android](#android-setup) |
+
+[Release notes](https://github.com/Sidharth-Sivanraj/One-Browser/releases/tag/v1.4.1) · [SHA-256 checksums](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/SHA256SUMS.txt) · [Verify your download](docs/BUILD.md#verify-a-download)
 
 <p align="center">
   <img src="docs/images/windows.png" width="74%" alt="Windows home screen with site shortcuts, bookmarks and the search engine picker">
   <img src="docs/images/android.png" width="21%" alt="Android home screen with Google selected">
 </p>
 
-[Install](#install) · [Search and bookmarks](#search-tabs-and-bookmarks) · [Reader](#reader-mode) · [Floating players](#video-and-music-players) · [Auto-skipper](#auto-skipper) · [Privacy](#filtering-and-privacy) · [VPN and MAC](#vpn-and-network-privacy) · [Extensions](#extensions) · [Help](#troubleshooting) · [Build](docs/BUILD.md)
+[Windows setup](#windows-setup) · [Android setup](#android-setup) · [Features](#features-at-a-glance) · [Search and bookmarks](#search-tabs-and-bookmarks) · [Reader](#reader-mode) · [Floating players](#video-and-music-players) · [Auto-skipper](#auto-skipper) · [Privacy](#filtering-and-privacy) · [VPN and MAC](#vpn-and-network-privacy) · [Extensions](#extensions) · [Help](#troubleshooting) · [Build](docs/BUILD.md)
 
 ## Install
 
-Download the ZIP or APK above using your current browser. The **Source code** archives on GitHub are for building the app yourself. Both editions use the web engine already on your device. Memory use depends on open tabs and media playback.
+Use the **Windows ZIP** or **Android APK** above. GitHub’s **Code → Download ZIP** and **Source code** links contain the project files for developers.
 
-| Platform | Requirements | Steps |
-| --- | --- | --- |
-| Windows x64 | .NET Framework 4.8 and a current [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) | Right-click the ZIP, select **Extract All**, open the extracted `OneBrowser` folder and run `OneBrowser.exe`. Keep the DLLs and `assets` folder beside it. The Windows build has no publisher signature. |
-| Android 8 or newer | An up-to-date Android System WebView | Open the signed APK in **Downloads** and choose **Install**. If Android requests permission to install from this source, grant it only if you trust the download. You can turn that permission off again afterward. |
+### Windows setup
 
-**Updating** — Close One Browser first. On Windows, extract the entire new ZIP into a fresh folder and launch the new executable. On Android, open the new APK and choose **Update**. The APK must use the same signing key as your installed copy. [Check the download and signing details](docs/BUILD.md#verify-a-download).
+One Browser for Windows is a **portable app**. There is no setup wizard. Extract the ZIP once and keep the whole app folder in a permanent location.
 
-## How to Use
+1. [Download OneBrowser-Windows-x64.zip](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Windows-x64.zip). Open **File Explorer → Downloads**.
+2. Right-click the ZIP, choose [**Extract All**](https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/zip-and-unzip-files) and select **Extract**. Open the extracted `OneBrowser-Windows-x64` folder.
+3. Copy the **entire** `OneBrowser` folder inside it. In File Explorer’s address bar, enter `%LOCALAPPDATA%` and press **Enter**. Open the `Programs` folder, creating it if needed, and paste the copied folder there.
+4. Open `OneBrowser` and double-click **OneBrowser.exe**. If Windows hides file extensions, look for **OneBrowser** with the type **Application**. The One Browser home screen should appear.
 
-After [installing One Browser](#install), open `OneBrowser.exe` on Windows or tap **One Browser** on Android. The **☰ Menu** is in the upper-right corner on both devices. Ad and tracker filtering starts automatically.
+The app should now be at `%LOCALAPPDATA%\Programs\OneBrowser\OneBrowser.exe`. Keep the three DLLs and the `assets` folder beside it. Once the app works, you can discard the downloaded ZIP.
 
-### Find an article and save it for later
+**If it won’t open**, check that you extracted all the files. The app requires [.NET Framework 4.8 Runtime](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48) and [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). If WebView2 is missing, use Microsoft’s **Evergreen Bootstrapper**. The Windows executable is unsigned. Only run a download you trust.
 
-1. Type a topic such as `how solar panels work` into the home search box and select the arrow. For a specific site, enter its address instead. Bare domains use HTTPS. For an HTTP-only site, include `http://`.
-2. Open an article and choose **Menu → Reader mode**. Use **A+** to enlarge the text, adjust **Warmth** or switch to **Dark mode**. Select **Close ×** to return to the page.
-3. Select the star in the address bar, give the article a name and choose **Save bookmark**. To find it later, open **Menu → Bookmarks** and type part of the name.
+### Add One Browser to Windows
 
-### Watch a video while using another app
+Choose any of these options after placing the app in its permanent folder.
 
-1. Open **Menu → New tab**, select the **YouTube** shortcut and start a video. If the first video stalls, leave the tab open for the [one-time automatic refresh](#first-youtube-video).
-2. Choose **Menu → Picture-in-picture** to keep the video visible, or **Menu → Music mode** for a small player with artwork and playback controls. Switch to another app.
-3. **On Windows**, drag a window edge to resize, move the volume slider and press **Escape** to return. **On Android**, tap the floating window for controls, select the speaker to change volume or use the expand button to return. [See all player controls](#video-and-music-players).
+| Where you want it | Steps |
+| --- | --- |
+| [Desktop](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-desktop-icons-in-windows) | Right-click `OneBrowser.exe` → **Show more options** (if shown) → **Send to → Desktop (create shortcut)**. Rename the shortcut **One Browser**. |
+| [Start menu](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-windows-start-menu) | Right-click `OneBrowser.exe` and choose **Pin to Start**. To add it to the app list, copy the desktop shortcut, press **Win + R**, enter `shell:programs`, press **Enter** and paste the shortcut there. |
+| [Taskbar](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows) | Open One Browser. Right-click its running icon on the taskbar and select **Pin to taskbar**. |
 
-The [auto-skipper](#auto-skipper) clicks supported video ad buttons when they become available. For an intro, recap or sponsored segment, choose **Skip** or **Keep watching**. Ignoring the prompt keeps playback going.
+**Check your shortcut** by closing One Browser and opening it again from the icon. If the folder moves, recreate the shortcut. This portable build does not register itself as a Windows default browser. Pinning it leaves your current default unchanged.
 
-### Finish your session
+### Android setup
 
-Select the shield to see the blocked request count. To close all tabs and clear cookies, cache and site storage, choose **Menu → Clear browsing data → Clear and start fresh**. Your bookmarks and settings stay on the device. On Android, switching apps keeps the session open. Choose **Menu → Close browser** to end it.
+1. [Download OneBrowser-Android.apk](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Android.apk) on your phone. Open **Downloads** and tap the APK.
+2. If Android asks for permission to [install from this source](https://support.google.com/android/answer/9457058?hl=en), allow it only if you trust the download. Return to the installer and tap **Install**.
+3. Tap **Open**. You can revoke the installation permission afterward. Keep Android System WebView up to date.
 
-**Optional setup** — [Change the default search engine](#search-tabs-and-bookmarks), [load an extension](#extensions) or [configure a VPN, proxy or MAC settings](#vpn-and-network-privacy). All automatic network options start off.
+### Update an existing installation
+
+- **Windows** — Close the browser. Extract the new ZIP and copy its complete `OneBrowser` folder into the same `Programs` location, replacing the old app files. Your shortcuts still point to the same executable. The browser stores preferences and bookmarks separately in `%LOCALAPPDATA%\OneBrowser`.
+- **Android** — Open the new APK and tap **Update**. Android requires the same signing key as the installed copy.
+
+## Features at a glance
+
+- **Lightweight downloads** — The Windows ZIP is 1.62 MB, with 4.18 MB of extracted app files. The Android APK is 1.39 MB. These sizes exclude the system web engine and browsing data.
+- **Local filtering** — Block known ad and tracker requests, limit popups and unwanted redirects, and clear site data on exit.
+- **Reading and playback** — Adjust text size and warmth, use dark mode, skip supported video ads, and float a video or compact music player above other apps.
+- **Personalization** — Choose a search provider, save bookmarks, load compatible extensions or configure optional VPN and network settings.
 
 ## Search, tabs and bookmarks
 
