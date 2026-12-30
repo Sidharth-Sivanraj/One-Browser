@@ -2,7 +2,7 @@
 
 A lightweight browser for **Windows x64 and Android**. Read an article in warm dark mode, keep a video floating over another app, or switch to a small music player. Ad and tracker filters run locally.
 
-**[Download for Windows](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Windows-x64.zip)** &nbsp; · &nbsp; **[Download for Android](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Android.apk)** &nbsp; · &nbsp; [Release 1.4.1](https://github.com/Sidharth-Sivanraj/One-Browser/releases/tag/v1.4.1) &nbsp; · &nbsp; [SHA-256 checksums](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/SHA256SUMS.txt)
+**[How to Use](#how-to-use)** &nbsp; · &nbsp; **[Download for Windows](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Windows-x64.zip)** &nbsp; · &nbsp; **[Download for Android](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Android.apk)** &nbsp; · &nbsp; [Release 1.4.1](https://github.com/Sidharth-Sivanraj/One-Browser/releases/tag/v1.4.1) &nbsp; · &nbsp; [SHA-256 checksums](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/SHA256SUMS.txt)
 
 <p align="center">
   <img src="docs/images/windows.png" width="74%" alt="Windows home screen with site shortcuts, bookmarks and the search engine picker">
@@ -22,7 +22,29 @@ Download the ZIP or APK above using your current browser. The **Source code** ar
 
 **Updating** — Close One Browser first. On Windows, extract the entire new ZIP into a fresh folder and launch the new executable. On Android, open the new APK and choose **Update**. The APK must use the same signing key as your installed copy. [Check the download and signing details](docs/BUILD.md#verify-a-download).
 
-**First launch** — Enter an address or search in either bar. The browser uses HTTPS for bare domains. For an HTTP-only site, include `http://`. Open the **☰ menu** in the upper right for all settings. Filtering and video ad skipping start enabled. VPN, proxy rotation and Ethernet MAC changes start disabled.
+## How to Use
+
+After [installing One Browser](#install), open `OneBrowser.exe` on Windows or tap **One Browser** on Android. The **☰ Menu** is in the upper-right corner on both devices. Ad and tracker filtering starts automatically.
+
+### Find an article and save it for later
+
+1. Type a topic such as `how solar panels work` into the home search box and select the arrow. For a specific site, enter its address instead. Bare domains use HTTPS. For an HTTP-only site, include `http://`.
+2. Open an article and choose **Menu → Reader mode**. Use **A+** to enlarge the text, adjust **Warmth** or switch to **Dark mode**. Select **Close ×** to return to the page.
+3. Select the star in the address bar, give the article a name and choose **Save bookmark**. To find it later, open **Menu → Bookmarks** and type part of the name.
+
+### Watch a video while using another app
+
+1. Open **Menu → New tab**, select the **YouTube** shortcut and start a video. If the first video stalls, leave the tab open for the [one-time automatic refresh](#first-youtube-video).
+2. Choose **Menu → Picture-in-picture** to keep the video visible, or **Menu → Music mode** for a small player with artwork and playback controls. Switch to another app.
+3. **On Windows**, drag a window edge to resize, move the volume slider and press **Escape** to return. **On Android**, tap the floating window for controls, select the speaker to change volume or use the expand button to return. [See all player controls](#video-and-music-players).
+
+The [auto-skipper](#auto-skipper) clicks supported video ad buttons when they become available. For an intro, recap or sponsored segment, choose **Skip** or **Keep watching**. Ignoring the prompt keeps playback going.
+
+### Finish your session
+
+Select the shield to see the blocked request count. To close all tabs and clear cookies, cache and site storage, choose **Menu → Clear browsing data → Clear and start fresh**. Your bookmarks and settings stay on the device. On Android, switching apps keeps the session open. Choose **Menu → Close browser** to end it.
+
+**Optional setup** — [Change the default search engine](#search-tabs-and-bookmarks), [load an extension](#extensions) or [configure a VPN, proxy or MAC settings](#vpn-and-network-privacy). All automatic network options start off.
 
 ## Search, tabs and bookmarks
 
