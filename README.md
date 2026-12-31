@@ -2,12 +2,14 @@
 
 **A lightweight browser for Windows x64 and Android.** One Browser uses Microsoft WebView2 on Windows and Android System WebView on Android. Reusing the device’s web engine keeps the downloads small. Memory use depends on your tabs and the media you play.
 
-| Platform | Download 1.4.1 | Setup |
+| Platform | Download | Setup |
 | --- | --- | --- |
-| Windows x64 | [Windows ZIP · 1.62 MB](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Windows-x64.zip) | [Set up on Windows](#windows-setup) · [Add to desktop, Start or taskbar](#add-one-browser-to-windows) |
-| Android 8 or newer | [Android APK · 1.39 MB](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Android.apk) | [Install on Android](#android-setup) |
+| Windows x64 | [Windows 1.4.1 ZIP · 1.62 MB](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.3/OneBrowser-Windows-x64.zip) | [Set up on Windows](#windows-setup) · [Add to desktop, Start or taskbar](#add-one-browser-to-windows) |
+| Android 8 or newer | [Android 1.4.3 APK · 1.39 MB](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.3/OneBrowser-Android.apk) | [Install on Android](#android-setup) |
 
-[Release notes](https://github.com/Sidharth-Sivanraj/One-Browser/releases/tag/v1.4.1) · [SHA-256 checksums](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/SHA256SUMS.txt) · [Verify your download](docs/BUILD.md#verify-a-download)
+**Android 1.4.3** fixes a pause when YouTube videos enter picture-in-picture and improves playback in Music mode. If you already have One Browser on Android, open the APK and tap **Update**. Windows users can keep their current 1.4.1 installation.
+
+[Release notes](https://github.com/Sidharth-Sivanraj/One-Browser/releases/tag/v1.4.3) · [SHA-256 checksums](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.3/SHA256SUMS.txt) · [Verify your download](docs/BUILD.md#verify-a-download)
 
 <p align="center">
   <img src="docs/images/windows.png" width="74%" alt="Windows home screen with site shortcuts, bookmarks and the search engine picker">
@@ -24,7 +26,7 @@ Use the **Windows ZIP** or **Android APK** above. GitHub’s **Code → Download
 
 One Browser for Windows is a **portable app**. There is no setup wizard. Extract the ZIP once and keep the whole app folder in a permanent location.
 
-1. [Download OneBrowser-Windows-x64.zip](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Windows-x64.zip). Open **File Explorer → Downloads**.
+1. [Download OneBrowser-Windows-x64.zip](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.3/OneBrowser-Windows-x64.zip). Open **File Explorer → Downloads**.
 2. Right-click the ZIP, choose [**Extract All**](https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/zip-and-unzip-files) and select **Extract**. Open the extracted `OneBrowser-Windows-x64` folder.
 3. Copy the **entire** `OneBrowser` folder inside it. In File Explorer’s address bar, enter `%LOCALAPPDATA%` and press **Enter**. Open the `Programs` folder, creating it if needed, and paste the copied folder there.
 4. Open `OneBrowser` and double-click **OneBrowser.exe**. If Windows hides file extensions, look for **OneBrowser** with the type **Application**. The One Browser home screen should appear.
@@ -47,7 +49,7 @@ Choose any of these options after placing the app in its permanent folder.
 
 ### Android setup
 
-1. [Download OneBrowser-Android.apk](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.1/OneBrowser-Android.apk) on your phone. Open **Downloads** and tap the APK.
+1. [Download OneBrowser-Android.apk](https://github.com/Sidharth-Sivanraj/One-Browser/releases/download/v1.4.3/OneBrowser-Android.apk) on your phone. Open **Downloads** and tap the APK.
 2. If Android asks for permission to [install from this source](https://support.google.com/android/answer/9457058?hl=en), allow it only if you trust the download. Return to the installer and tap **Install**.
 3. Tap **Open**. You can revoke the installation permission afterward. Keep Android System WebView up to date.
 
@@ -183,11 +185,12 @@ Open **Menu → Extensions**. Only install extensions you trust. They can read a
 | An ad or countdown is still visible | Check **Menu → Auto-skipper → Video ads**. A skip button must become usable first. Some streams cannot be skipped. |
 | The first YouTube video stalls | Leave the tab open for the one-time check. If a play button is waiting for input, tap it. Try a manual reload if playback still fails. |
 | The player has no sound on Android | Start playback with a tap on the page before entering the floating player, then check the player volume. |
+| Android asks me to tap Play in video PiP or Music mode | Expand the window, tap **Play** on the webpage, then reopen the floating player. This can happen when a video starts automatically with the sound off and you unmute it. |
 | Browsing pauses after enabling network rotation | Open **VPN & network**, change the profile or proxy and select **Retry or apply changes**. To use the system connection, turn off VPN and proxy rotation, clear the proxy list and apply. |
 | A login, payment or download fails | Use a browser that supports the required redirects, popups or downloads. One Browser restricts these actions. |
 
 ## Development and credits
 
-- [Build and test both editions](docs/BUILD.md) · [What was verified in 1.4.1](tests/VERIFICATION.md) · [Report a problem](https://github.com/Sidharth-Sivanraj/One-Browser/issues/new)
+- [Build and test both editions](docs/BUILD.md) · [Release verification](tests/VERIFICATION.md) · [Report a problem](https://github.com/Sidharth-Sivanraj/One-Browser/issues/new)
 - [Shared interface and page scripts](shared/) · [Windows host](windows/) · [Android host](android/)
 - The bundled [HaGeZi Multi PRO mini blocklist](shared/domains.txt) retains its [GPL v3 license](shared/blocklist-license.txt). The Windows ZIP includes the WebView2 license and notices.

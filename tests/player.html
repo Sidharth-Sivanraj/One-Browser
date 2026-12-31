@@ -12,12 +12,68 @@ section{transform:translateZ(0);overflow:hidden}video{width:100%;max-height:320p
 const video=document.querySelector('video'),canvas=document.createElement('canvas');
 canvas.width=960;canvas.height=540;
 const context=canvas.getContext('2d'),img=new Image();
+// Some mobile players stop when their page becomes hidden or their layout changes.
+const pipTest=location.hash.startsWith('#pip');
+const youtubeTest=location.hash.startsWith('#pip-youtube');
+const latePause=location.hash==='#pip-youtube-late';
+if(latePause)video.autoplay=false;
+let hiddenCount=0,pauseCount=0,resizePause=false,lastError='',playCalls=0;
+let entryTime,trace='';
+if(pipTest){
+  if(youtubeTest){
+    // Model a player that checks its container after a layout change. A
+    // delayed pause is easy to miss with only a single check on PiP entry.
+    const player=video.parentElement;
+    player.id='movie_player';
+    player.className='html5-video-player';
+    const check=()=>{
+      if(!video.hasAttribute('data-one-video'))return;
+      if(latePause||innerHeight<300||getComputedStyle(player).visibility==='hidden')video.pause();
+    };
+    const mark=label=>{if(latePause&&entryTime)trace+=' '+label+Math.round(performance.now()-entryTime);};
+    const schedule=()=>setTimeout(check,1700);
+    new MutationObserver(()=>{
+      if(video.hasAttribute('data-one-video')){entryTime=performance.now();trace='';schedule();}
+    }).observe(video,{attributes:true,attributeFilter:['data-one-video']});
+    window.addEventListener('resize',()=>{mark('size');schedule();});
+    video.addEventListener('pause',()=>mark('stop'));
+    video.addEventListener('playing',()=>mark('play'));
+  }
+  const play=video.play.bind(video);
+  video.play=()=>{
+    playCalls++;
+    const silent=video.muted;
+    return play().catch(error=>{
+      lastError='Play '+playCalls+' '+(silent?'muted':'unmuted')+' '+error.name+' '+error.message;
+      throw error;
+    });
+  };
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){hiddenCount++;video.pause();}
+  });
+  video.addEventListener('pause',()=>pauseCount++);
+  window.addEventListener('resize',()=>{
+    if(location.hash==='#pip-resize'&&innerHeight<300&&!resizePause){
+      resizePause=true;
+      video.pause();
+    }
+  });
+}
 img.onload=()=>{
-  const paint=()=>context.drawImage(img,0,0,960,540);
+  const paint=()=>{
+    context.drawImage(img,0,0,960,540);
+    if(!pipTest)return;
+    const status=(video.paused?'Paused ':'Playing ')+video.currentTime.toFixed(1)+' s';
+    context.fillStyle='#171726';
+    context.fillRect(150,194,660,142);
+    context.font='bold 58px sans-serif';context.fillStyle='white';context.textAlign='center';
+    context.fillText(status,480,282);
+    document.querySelector('p').textContent=status+' · Hidden '+hiddenCount+' · Pauses '+pauseCount+' · Volume '+(video.muted?0:Math.round(video.volume*100))+' · Play calls '+playCalls+' '+lastError+trace;
+  };
   paint();
   video.srcObject=canvas.captureStream(8);
   setInterval(paint,200);
-  video.play().catch(()=>{});
+  if(!latePause)video.play().catch(()=>{});
   if('mediaSession' in navigator){
     navigator.mediaSession.metadata=new MediaMetadata({title:'Alpine dusk',artist:'One Browser',artwork:[{src:'/art.jpg',sizes:'960x540',type:'image/jpeg'}]});
   }

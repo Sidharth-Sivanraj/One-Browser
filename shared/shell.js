@@ -45,7 +45,9 @@ function resolveAddress(raw, search=true, engine=prefs.engine) {
 function place() {
   if(mini)return;
   const top = Math.round(document.querySelector('header').offsetHeight * devicePixelRatio);
-  send('show',{id:!panel && active?.url && !active.error ? active.id : 0,top});
+  // Keep the Android player visible behind the menu used to enter PiP.
+  const menuOverlay=mobile&&panel==='menu';
+  send('show',{id:(!panel||menuOverlay) && active?.url && !active.error ? active.id : 0,top,menuOverlay});
 }
 function renderLinks(){
   document.body.dataset.theme=prefs.theme;
@@ -312,10 +314,6 @@ function miniState(mode){
   mini=mode;
   document.body.dataset.mini=mini;
   $('mini').classList.remove('native-controls');
-  if(mobile&&mode==='music'){
-    $('transport').querySelector('[data-act=prev]').innerHTML=icon('volume');
-    $('transport').querySelector('[data-act=next]').innerHTML=icon('skip');
-  }
   $('mini').hidden=!mini;
   $('art').style.backgroundImage='';
   $('art').classList.remove('loaded');
@@ -357,6 +355,7 @@ function nowPlaying(info){
   $('artist').textContent=info.artist;
   $('transport').querySelector('[data-act=play]').innerHTML=icon(info.playing?'pause':'play');
   $('mini').classList.toggle('playing',!!info.playing);
+  $('mini').classList.toggle('needs-tap',!!info.needsTap);
   if(typeof info.cover==='string'){
     const valid=/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(info.cover)&&info.cover.length<95000;
     $('art').style.backgroundImage=valid?'url('+info.cover+')':'';

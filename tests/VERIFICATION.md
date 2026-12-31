@@ -1,4 +1,26 @@
-# Build verification for 1.4.1
+# Build verification
+
+## Android YouTube video PiP in 1.4.3
+
+On the API 37 emulator, the silent `/player#pip-youtube` fixture paused twice during entry on 1.4.2 and remained paused. On 1.4.3 it recorded zero pauses on entry. The playback clock advanced in the floating window and continued after expansion. Double-tapping to enlarge the window kept the video in frame. The same page also kept playing in Music mode.
+
+The test page simulates a delayed reaction to a hidden player or a small viewport. For a fully visible YouTube video, Android now clips and scales the original WebView to the video bounds. Offscreen videos use the previous layout. Android can still require a tap on the page before accepting Play on a previously autoplayed video. With that tap, manual Pause and Play both worked in the floating player.
+
+For a framed video that was already playing, the browser can resume up to twice in the three seconds following the Android PiP entry check. This covers separate pauses from focus and layout changes. An explicit Pause cancels recovery. The automatic check never runs from the recurring player status poll.
+
+The stricter `/player#pip-youtube-late` test forced two pauses. The signed build resumed twice, showed a moving clock in PiP and continued playing after expansion. All 44 Node tests passed, including a replay of the resize timings recorded on the emulator. The APK installed over 1.4.2, passed v2 and v3 signature verification and matched the nine bundled assets.
+
+The emulator tests used a local simulated player. A OnePlus 8 user separately confirmed that YouTube video PiP worked with the signed 1.4.3 update.
+
+## Android picture-in-picture in 1.4.2
+
+The `/player#pip-resize` fixture plays a silent canvas stream, displays elapsed time and counts pauses. It deliberately pauses once if the webpage shrinks to a PiP-sized height. In 1.4.1 both floating modes stayed paused in this test. In 1.4.2 the video resumed after the resize and music mode kept the page at its original dimensions, avoiding that pause. The test reported one pause for video and zero for music after raising the player from mute to 5% and returning to the page. Both playback clocks advanced.
+
+Manual Pause and Play were tested through the Android system controls. An explicit Play or unmute command temporarily permits playback on the active WebView for the duration of that command. The normal gesture requirement returns on completion, on navigation or after a 500 ms fallback timeout. The automatic entry check does not change this policy.
+
+WebView can deny Play on a stream that started automatically while muted, was unmuted and then paused. In this case, both modes show a prompt to expand the window and tap Play on the webpage. The browser does not repeatedly try to restart playback.
+
+All 39 Node tests passed, including cases where the viewport shrinks before or after Android reports the PiP transition, and when a user pauses during a delayed resize. The Android build installed over 1.4.1 in an API 37 emulator. The APK passed v2 and v3 signature checks and contained the nine expected shared assets. These checks cover a simulated site and player state. A physical OnePlus 8, live streaming services and audible playback were not tested. The Windows release remains 1.4.1.
 
 ## First YouTube video in 1.4.1
 

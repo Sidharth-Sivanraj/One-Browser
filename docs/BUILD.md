@@ -19,12 +19,12 @@ If a hash differs, discard that download. These checksums identify the exact pub
 From PowerShell on Windows, with Git and a current Node.js installed, clone the release and run the shared tests.
 
 ```powershell
-git clone --branch v1.4.1 https://github.com/Sidharth-Sivanraj/One-Browser.git
+git clone --branch v1.4.3 https://github.com/Sidharth-Sivanraj/One-Browser.git
 Set-Location One-Browser
-node --test tests/shield.test.mjs tests/chapters.test.mjs tests/network.test.mjs tests/first-video.test.mjs
+node --test
 ```
 
-Omit `--branch v1.4.1` for the latest development branch. The shared code has no npm installation step. Both platform scripts call `node build.mjs` to create offline assets in `.build/assets`. A first build downloads the platform dependencies.
+Use `--branch v1.4.1` for the source of the unchanged Windows ZIP bundled with this release. Omit `--branch v1.4.3` for the latest development branch. The shared code has no npm installation step. Both platform scripts call `node build.mjs` to create offline assets in `.build/assets`. A first build downloads the platform dependencies.
 
 ## Windows x64
 
@@ -73,6 +73,10 @@ Choose one option per run. With no option the test checks filtering, reader mode
 | `ONE_CHECK_LOAD` or `ONE_CHECK_WATCH` | Live website checks with media requests blocked. These options contact external sites. |
 
 On an Android emulator, open `http://10.0.2.2:41872/player`, `/skipper`, `/skip-corner` or `/ad-handoff` at the same host. The release browser only runs first-video recovery for supported YouTube hosts. See [verification notes](../tests/VERIFICATION.md) for test coverage and limitations.
+
+To test Android PiP, open `http://10.0.2.2:41872/player#pip-resize`. The silent player pauses when hidden and once when its viewport shrinks below 300 pixels high. Try video PiP and music mode separately, reloading the fixture between tests. Check that playback time advances after entry, a manual pause holds, Play resumes, and expanding the window returns to the same page. The line below the player reports hidden events, pauses and volume.
+
+For a simulated YouTube player, use `/player#pip-youtube`. The test pauses playback after a delay if the video container becomes hidden or the page shrinks. Enter video PiP, resize it, then expand it. Check that the clock advances and the pause counter stays at zero. The `/player#pip-youtube-late` variant forces a pause 1.7 seconds after entry or a viewport resize, even with a visible player. Tap the video on the page before entering PiP. Check that it recovers from up to two entry pauses and still respects a manual pause.
 
 ## Source layout
 

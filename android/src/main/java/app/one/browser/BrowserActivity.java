@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.*;
@@ -47,6 +48,12 @@ public class BrowserActivity extends Activity {
     private int selected,top,lastBlocked;
     private boolean ready,busy,exiting,disposed,documentStart;
     private String mini="";
+    private boolean menuOverlay;
+    private int sourceWidth,sourceHeight;
+    private Rect videoFrame;
+    private final Runnable checkPinnedPlayback=()->{
+        if(!disposed&&!mini.isEmpty()&&isInPictureInPictureMode())controlMedia("pinned");
+    };
     private String pendingHome;
     private boolean cleaned;
     private int playerVolume;
@@ -54,8 +61,9 @@ public class BrowserActivity extends Activity {
     private LinearLayout volumePanel;
     private SeekBar levelBar;
     private TextView levelText;
+    private TextView pauseLabel;
     private final Runnable exitControls=()->setActionPage("");
-    private boolean playing,polling;
+    private boolean playing,polling,needsTap;
     private int ticks;
     private Rational aspect;
     private View full;
@@ -102,7 +110,12 @@ public class BrowserActivity extends Activity {
         vpn=new VpnAccess(this);
         root=new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(21,21,31));
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->fitVideoFrame());
         root.setOnApplyWindowInsetsListener((v,w)->{
+            if(isInPictureInPictureMode()){
+                v.setPadding(0,0,0,0);
+                return Build.VERSION.SDK_INT>=30?WindowInsets.CONSUMED:w.consumeSystemWindowInsets();
+            }
             if(Build.VERSION.SDK_INT>=30){
                 android.graphics.Insets inset=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime()|WindowInsets.Type.displayCutout());
                 v.setPadding(inset.left,inset.top,inset.right,inset.bottom);
@@ -182,20 +195,76 @@ public class BrowserActivity extends Activity {
             });
         }
     }
+    private Rect readVideoFrame(JSONArray box){
+        if(box==null||box.length()!=4)return null;
+        Rect rect=new Rect();
+        int[] edges=new int[4];
+        for(int i=0;i<4;i++){
+            double edge=box.optDouble(i,Double.NaN);
+            if(!Double.isFinite(edge)||edge<-.02||edge>1.02)return null;
+            edges[i]=(int)Math.round(Math.max(0,Math.min(1,edge))*(i%2==0?sourceWidth:sourceHeight));
+        }
+        rect.set(edges[0],edges[1],edges[2],edges[3]);
+        return rect.width()>=32&&rect.height()>=32?rect:null;
+    }
+    private void fitVideoFrame(){
+        Tab tab=tabs.get(selected);
+        if(videoFrame==null||tab==null||!isInPictureInPictureMode())return;
+        // Crop the original WebView to the video. Resizing the pinned window
+        // only changes this transform, so the page never switches layouts.
+        float w=root.getWidth(),h=root.getHeight();
+        if(w<=0||h<=0)return;
+        float scale=Math.min(w/videoFrame.width(),h/videoFrame.height());
+        WebView view=tab.view;
+        view.setClipBounds(videoFrame);
+        view.setPivotX(0);view.setPivotY(0);
+        view.setScaleX(scale);view.setScaleY(scale);
+        view.setTranslationX((w-scale*videoFrame.width())/2-scale*videoFrame.left);
+        view.setTranslationY((h-scale*videoFrame.height())/2-scale*videoFrame.top);
+    }
     private void layoutTabs(){
         boolean pip=isInPictureInPictureMode();
+        boolean music=mini.equals("music");
         if(pip && selected!=0 && mini.equals("pip"))shell.setVisibility(View.GONE);
         else shell.setVisibility(View.VISIBLE);
         for(int i=0;i<tabs.size();i++){
             Tab t=tabs.valueAt(i);
             t.view.setVisibility(t.id==selected?View.VISIBLE:View.INVISIBLE);
+            t.view.setImportantForAccessibility(menuOverlay||music?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
             FrameLayout.LayoutParams layout=(FrameLayout.LayoutParams)t.view.getLayoutParams();
+            boolean keepSize=(music||videoFrame!=null)&&t.id==selected&&sourceWidth>0&&sourceHeight>0;
+            int width=keepSize?sourceWidth:FrameLayout.LayoutParams.MATCH_PARENT;
+            int height=keepSize?sourceHeight:FrameLayout.LayoutParams.MATCH_PARENT;
             int margin=pip?0:top;
-            if(margin!=layout.topMargin){layout.topMargin=margin;t.view.setLayoutParams(layout);}
+            if(margin!=layout.topMargin||layout.width!=width||layout.height!=height){
+                layout.topMargin=margin;layout.width=width;layout.height=height;
+                t.view.setLayoutParams(layout);
+            }
         }
-        if(mini.equals("music"))shell.bringToFront();
+        if(music||menuOverlay)shell.bringToFront();
         else if(tabs.get(selected)!=null&&full==null)tabs.get(selected).view.bringToFront();
+        fitVideoFrame();
+        updatePauseLabel();
         if(volumePanel!=null)volumePanel.bringToFront();
+    }
+    private void updatePauseLabel(){
+        // Some streams stop drawing frames when paused, leaving a black window.
+        if(!mini.equals("pip")||playing||!actionPage.isEmpty()){
+            if(pauseLabel!=null){root.removeView(pauseLabel);pauseLabel=null;}
+            return;
+        }
+        if(pauseLabel==null){
+            pauseLabel=new TextView(this);
+            pauseLabel.setTextSize(12);
+            pauseLabel.setTextColor(Color.WHITE);
+            pauseLabel.setBackgroundColor(0xcc161622);
+            pauseLabel.setPadding(dp(10),dp(4),dp(10),dp(4));
+            FrameLayout.LayoutParams label=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.TOP);
+            label.topMargin=dp(8);
+            root.addView(pauseLabel,label);
+        }
+        pauseLabel.setText(needsTap?"Expand and tap Play on page":"Paused");
+        pauseLabel.bringToFront();
     }
     private class Tab extends WebViewClient {
         final int id;
@@ -203,6 +272,22 @@ public class BrowserActivity extends Activity {
         String url="";
         boolean loading,dead,failed;
         int revision;
+        private final Runnable requireGesture=this::restoreGesture;
+        private void restoreGesture(){
+            if(!dead)view.getSettings().setMediaPlaybackRequiresUserGesture(true);
+        }
+        void playFromControl(String command,ValueCallback<String> callback){
+            // Android's system PiP buttons are outside the web page. Forward
+            // this explicit play or unmute action only for the current command.
+            view.getSettings().setMediaPlaybackRequiresUserGesture(false);
+            ui.removeCallbacks(requireGesture);
+            ui.postDelayed(requireGesture,500);
+            view.evaluateJavascript(command,result->{
+                ui.removeCallbacks(requireGesture);
+                requireGesture.run();
+                if(callback!=null)callback.onReceiveValue(result);
+            });
+        }
         ScriptHandler registered;
         void configureScripts(){
             if(!documentStart)return;
@@ -223,7 +308,7 @@ public class BrowserActivity extends Activity {
             if(!dead&&token==revision&&initialGet!=null)open(initialGet,false);
         }
         boolean currentVideo(int token,String address){
-            return !dead&&!failed&&!disposed&&!exiting&&!busy&&!networkLocked&&id==selected&&
+            return !dead&&!failed&&!disposed&&!exiting&&!busy&&!networkLocked&&!menuOverlay&&id==selected&&
                     mini.isEmpty()&&full==null&&token==revision&&address.equals(url)&&address.equals(view.getUrl());
         }
         void checkVideo(String address){
@@ -295,6 +380,7 @@ public class BrowserActivity extends Activity {
         @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest request){return filter(request);}
         @Override public void onPageStarted(WebView v,String address,Bitmap favicon){
             if(dead)return;
+            requireGesture.run();
             revision++;failed=false;loading=true;url=address;
             if(!documentStart)v.evaluateJavascript(pageScript(),null);
             update();
@@ -334,6 +420,7 @@ public class BrowserActivity extends Activity {
             update();
         }
         void destroy(){
+            ui.removeCallbacks(requireGesture);
             dead=true;view.stopLoading();root.removeView(view);view.clearHistory();view.destroy();
         }
     }
@@ -350,21 +437,27 @@ public class BrowserActivity extends Activity {
     @Override public void onBackPressed(){goBack();}
     @Override public void onPictureInPictureModeChanged(boolean pip,Configuration config){
         super.onPictureInPictureModeChanged(pip,config);
+        ui.removeCallbacks(checkPinnedPlayback);
         if(pip&&!mini.isEmpty()){
             setPictureInPictureParams(pipParams());
+            // Once, after the system's resize and focus changes have settled.
+            ui.postDelayed(checkPinnedPlayback,600);
         }else if(!pip){
             boolean adjust=actionPage.equals("levels");
             restorePlayer();
             if(adjust)showVolume(false);
         }
         layoutTabs();
+        root.requestApplyInsets();
     }
     private final BroadcastReceiver playerActions=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
             String command=intent.getStringExtra("action");
             if(!isInPictureInPictureMode()||mini.isEmpty()||command==null)return;
             switch(command){
-                case "prev":case "play":case "next":controlMedia(command);break;
+                case "prev":case "resume":case "pause":case "next":
+                    ui.removeCallbacks(checkPinnedPlayback);
+                    controlMedia(command);break;
                 case "levels":case "tracks":setActionPage(command);break;
                 case "return":setActionPage("");break;
                 case "down":case "up":
@@ -388,14 +481,17 @@ public class BrowserActivity extends Activity {
             pipAction(android.R.drawable.ic_media_next,"Next or forward 10 seconds","next",3));
         else actions=Arrays.asList(
             pipAction(android.R.drawable.ic_lock_silent_mode_off,"Player volume","levels",7),
-            pipAction(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,playing?"Pause":"Play","play",2),
+            pipAction(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,playing?"Pause":"Play",playing?"pause":"resume",playing?2:9),
             pipAction(android.R.drawable.ic_media_ff,"Previous and next controls","tracks",8));
-        return new PictureInPictureParams.Builder().setAspectRatio(aspect).setActions(actions).build();
+        PictureInPictureParams.Builder params=new PictureInPictureParams.Builder().setAspectRatio(aspect).setActions(actions);
+        if(Build.VERSION.SDK_INT>=31)params.setSeamlessResizeEnabled(!mini.equals("music"));
+        return params.build();
     }
     private void setActionPage(String page){
         ui.removeCallbacks(exitControls);
         if(mini.equals("music")&&!actionPage.equals(page))emit(data("type","pipPanel","value",page));
         actionPage=page;
+        updatePauseLabel();
         if(volumePanel!=null){root.removeView(volumePanel);volumePanel=null;levelBar=null;levelText=null;}
         if(!mini.isEmpty()&&isInPictureInPictureMode()){
             setPictureInPictureParams(pipParams());
@@ -440,17 +536,28 @@ public class BrowserActivity extends Activity {
     private void changeVolume(int value){
         Tab t=tabs.get(selected);
         if(t==null||t.dead||volumePanel==null)return;
+        boolean unmuting=playerVolume==0&&value>0&&playing;
         playerVolume=Math.max(0,Math.min(100,value));
         levelBar.setProgress(playerVolume);levelText.setText(playerVolume+"%");
-        t.view.evaluateJavascript("window.__onePlayer?.('volume',"+(playerVolume/100.0)+")",null);
+        String command="window.__onePlayer?.('volume',"+(playerVolume/100.0)+",true)";
+        if(unmuting)t.playFromControl(command,null);
+        else t.view.evaluateJavascript(command,null);
         ui.removeCallbacks(exitControls);ui.postDelayed(exitControls,12000);
     }
     private void restorePlayer(){
+        ui.removeCallbacks(checkPinnedPlayback);
         if(mini.isEmpty())return;
         setActionPage("");
         Tab t=tabs.get(selected);
         if(t!=null&&!t.dead)t.view.evaluateJavascript("window.__onePlayer?.('restore')",null);
+        if(videoFrame!=null&&t!=null&&!t.dead){
+            t.view.setClipBounds(null);
+            t.view.setScaleX(1);t.view.setScaleY(1);
+            t.view.setTranslationX(0);t.view.setTranslationY(0);
+        }
+        videoFrame=null;
         mini="";
+        sourceWidth=sourceHeight=0;
         emit(data("type","mini","mode",""));
         layoutTabs();
     }
@@ -462,7 +569,8 @@ public class BrowserActivity extends Activity {
         }
         if(t==null||t.dead||(!start&&mini.isEmpty()))return;
         polling=true;
-        t.view.evaluateJavascript("window.__onePlayer?.("+JSONObject.quote(action)+")",raw->{
+        String command="window.__onePlayer?.("+JSONObject.quote(action)+",null,true)";
+        ValueCallback<String> result=raw->{
             polling=false;
             if(disposed||t.dead||selected!=t.id||(!start&&mini.isEmpty()))return;
             try{
@@ -473,11 +581,14 @@ public class BrowserActivity extends Activity {
                 JSONObject info=new JSONObject(raw);
                 playerVolume=info.optBoolean("muted")?0:(int)Math.round(info.optDouble("volume",1)*100);
                 if(volumePanel!=null){levelBar.setProgress(playerVolume);levelText.setText(playerVolume+"%");}
-                boolean wasPlaying=playing;
+                boolean wasPlaying=playing,neededTap=needsTap;
                 playing=info.optBoolean("playing");
+                needsTap=info.optBoolean("needsTap");
                 if(start){
                     setActionPage("");
                     mini=action;
+                    sourceWidth=t.view.getWidth();sourceHeight=t.view.getHeight();
+                    videoFrame=action.equals("pip")?readVideoFrame(info.optJSONArray("frame")):null;
                     double ratio=action.equals("music")?2.36:Math.min(2.36,Math.max(.45,info.optDouble("aspect",16.0/9)));
                     aspect=new Rational((int)Math.round(ratio*1000),1000);
                     emit(data("type","mini","mode",mini,"info",info));
@@ -486,13 +597,18 @@ public class BrowserActivity extends Activity {
                         restorePlayer();note("Enable picture-in-picture for One Browser.");
                     }
                 }else{
-                    if(playing!=wasPlaying&&isInPictureInPictureMode())setPictureInPictureParams(pipParams());
+                    if(playing!=wasPlaying||neededTap!=needsTap){
+                        updatePauseLabel();
+                        if(isInPictureInPictureMode())setPictureInPictureParams(pipParams());
+                    }
                     if(mini.equals("music"))emit(data("type","media","info",info));
                 }
             }catch(JSONException|IllegalArgumentException|IllegalStateException ex){
                 restorePlayer();note("Picture-in-picture is unavailable.");
             }
-        });
+        };
+        if(action.equals("resume"))t.playFromControl(command,result);
+        else t.view.evaluateJavascript(command,result);
     }
     private void sendExtensions(){
         JSONArray items=new JSONArray();
@@ -555,6 +671,7 @@ public class BrowserActivity extends Activity {
             case "show":
                 if(!mini.isEmpty())break;
                 if(selected!=id){hideFull();setActionPage("");}
+                menuOverlay=msg.optBoolean("menuOverlay");
                 selected=id;top=msg.getInt("top");layoutTabs();break;
             case "visit":
                 String url=msg.getString("url");
@@ -692,6 +809,7 @@ public class BrowserActivity extends Activity {
         try{vpn.stop();}catch(RuntimeException ignored){}
         if(probe!=null){probe.destroy();probe=null;}
         ui.removeCallbacks(exitControls);
+        ui.removeCallbacks(checkPinnedPlayback);
         unregisterReceiver(playerActions);
         ui.removeCallbacks(counter);
         worker.shutdownNow();
