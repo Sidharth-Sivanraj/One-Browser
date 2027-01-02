@@ -17,8 +17,8 @@ function player(mode,paused=false,android=true,options={}){
     async play(){this.plays++;this.paused=false;},pause(){this.paused=true;},
     getBoundingClientRect:()=>options.rect||{left:0,top:82,width:400,height:225},
     setAttribute(){},removeAttribute(){}};
-  const document={querySelectorAll:()=>media.isConnected?[media]:[],querySelector:()=>null,adoptedStyleSheets:[]};
-  vm.runInNewContext(mediaScript,{window,document,location,navigator:{},Date:{now:()=>time},
+  const document={getElementById:()=>null,querySelectorAll:q=>q.endsWith('video')&&media.isConnected?[media]:[],querySelector:()=>null,adoptedStyleSheets:[]};
+  vm.runInNewContext(mediaScript,{window,document,location,navigator:{mediaSession:options.session},Date:{now:()=>time},
     requestAnimationFrame:fn=>frame=fn,setTimeout:(fn,ms)=>{delayed=fn;due=time+ms;},
     CSSStyleSheet:class{replaceSync(){}}});
   const send=(action,value=null)=>window.__onePlayer(action,value,android);
@@ -33,6 +33,49 @@ function player(mode,paused=false,android=true,options={}){
 }
 
 const youtube={host:'m.youtube.com'};
+test('Next in Android PiP recovers a paused replacement once and respects a later Pause',()=>{
+  for(const mode of ['pip','music']){
+    const session={setActionHandler(){}};
+    const p=player(mode,false,true,{session});
+    session.setActionHandler('nexttrack',()=>{p.media.srcObject={};p.media.pause()});
+    p.send('next');p.send('afterTrack');
+    assert.equal(p.media.plays,1);
+    p.media.pause();p.send('afterTrack');assert.equal(p.media.plays,1);
+    p.send('next');p.send('pause');p.send('afterTrack');assert.equal(p.media.plays,1);
+  }
+});
+for(const android of [true,false]){
+  test('auto PiP is opt-in, ignores hidden/ad players and respects expand, Android='+android,()=>{
+    const p=player('state',false,android,youtube);
+    Object.assign(p.media,{readyState:3,videoWidth:400,videoHeight:225,checkVisibility:()=>true});
+    p.location.search='?v=first';
+    assert.equal(p.send('autopip',0),null);
+    for(const [obj,flag] of [[p.document,'hidden'],[p.document,'fullscreenElement'],[p.media,'paused'],[p.media,'ended']]){
+      obj[flag]=true;assert.equal(p.send('autopip',1),null);obj[flag]=false;
+    }
+    p.media.closest=()=>({});assert.equal(p.send('autopip',1),null);
+    p.media.closest=()=>null;assert.ok(p.send('autopip',1)?.playing);
+    assert.equal(p.send('autopip',1),null);
+    p.send('restore',1);
+    assert.equal(p.send('autopip',1),null);
+    p.location.search='?v=second';
+    assert.ok(p.send('autopip',1)?.playing);
+    p.send('restore',1);assert.ok(p.send('autopip',2)?.playing);
+    p.send('cancelAuto');assert.ok(p.send('autopip',2)?.playing);
+  });
+  for(const mode of ['pip','music'])test(mode+' Next prefers the registered action, then an enabled media control, Android='+android,()=>{
+    const session={setActionHandler(){},metadata:{title:'Example',artist:'Demo'}};
+    const p=player(mode,false,android,{session});
+    let handlers=0,clicks=0;
+    const button={getClientRects:()=>[{}],closest:()=>null,click:()=>clicks++};
+    p.document.querySelectorAll=q=>q.includes('Next video')?[button]:[p.media];
+    session.setActionHandler('nexttrack',({action})=>{assert.equal(action,'nexttrack');handlers++});
+    p.send('next');assert.equal(handlers,1);assert.equal(clicks,0);
+    session.setActionHandler('nexttrack',null);p.send('next');assert.equal(clicks,1);
+    button.disabled=true;assert.ok(p.send('next').noNext);assert.equal(clicks,1);
+    assert.equal(p.media.currentTime,13);
+  });
+}
 test('Android frames the visible YouTube video without hiding the player or changing page layout',()=>{
   const p=player('pip',false,true,youtube);
   assert.deepEqual([...p.send('state').frame],[0,.1,1,307/820]);

@@ -8,23 +8,28 @@ Download the package and `SHA256SUMS.txt` from the [same release](https://github
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\OneBrowser-Windows-x64.zip
+Get-FileHash -Algorithm SHA256 .\OneBrowser-Android-arm64.apk
 Get-FileHash -Algorithm SHA256 .\OneBrowser-Android.apk
 Get-Content .\SHA256SUMS.txt
 ```
 
-If a hash differs, discard that download. These checksums identify the exact published files. Your own build may differ, especially if signed with a different key. The Windows executable is unsigned. The release APK uses a project-specific signing key.
+If a hash differs, discard that download. These checksums identify the exact published files. Your own build may differ, especially if signed with a different key. The Windows executables are unsigned. The release APK uses a project-specific signing key.
 
 ## Get the source
 
 From PowerShell on Windows, with Git and a current Node.js installed, clone the release and run the shared tests.
 
 ```powershell
-git clone --branch v1.4.3 https://github.com/Sidharth-Sivanraj/One-Browser.git
+git clone --branch v1.5.0 https://github.com/Sidharth-Sivanraj/One-Browser.git
 Set-Location One-Browser
 node --test
 ```
 
-Use `--branch v1.4.1` for the source of the unchanged Windows ZIP bundled with this release. Omit `--branch v1.4.3` for the latest development branch. The shared code has no npm installation step. Both platform scripts call `node build.mjs` to create offline assets in `.build/assets`. A first build downloads the platform dependencies.
+Omit `--branch v1.5.0` for the latest development branch. The shared code has no npm installation step. Both platform scripts call `node build.mjs` to create offline assets in `.build/assets`. A first build downloads the platform dependencies.
+
+## Shared build requirements
+
+Both builds require Go 1.26.3 or newer on PATH or in `.build/go`. The platform scripts build the session-only OpenVPN helper from [vpn](../vpn/), using the pinned dependencies and checksums in that directory. Run `go test ./...` from `vpn` to check profile validation, DNS routing and the local HTTP and CONNECT proxy. The helper must stay next to the Windows app as `OneVpn.exe`. The Android package contains a native helper for each included architecture.
 
 ## Windows x64
 
@@ -34,22 +39,24 @@ Install Visual Studio Build Tools with the Roslyn C# compiler and .NET Framework
 .\windows\build.ps1
 ```
 
-Run `dist/OneBrowser/OneBrowser.exe`. The distributable is `dist/OneBrowser-Windows-x64.zip`. Keep the DLLs, assets, license and notices with the executable.
+Run `dist/OneBrowser/OneBrowser.exe`. The distributable is `dist/OneBrowser-Windows-x64.zip`. Keep OneVpn.exe, the DLLs, assets, license and notices with the executable.
 
 ## Android
 
-Install JDK 17, Gradle 8.14, Android SDK Platform 36 and Build Tools 36.0.0. The scripts look for Gradle 8.14 under the user's Gradle wrapper cache or a `gradle` command on PATH. Set `ANDROID_HOME` if the SDK is outside its normal location.
+Install JDK 17, Gradle 8.14, Android SDK Platform 36, Build Tools 36.0.0 and NDK 28.2.13676358. The scripts look for Gradle 8.14 under the user's Gradle wrapper cache or a `gradle` command on PATH. Set `ANDROID_HOME` if the SDK is outside its normal location.
 
 ```powershell
 .\android\build.ps1 -Debug
 .\android\build.ps1
 ```
 
-The debug script creates `dist/OneBrowser-debug.apk`. The release script creates and verifies `dist/OneBrowser-Android.apk`. Both builds use the same Android package ID, so builds signed with different keys cannot update one another. Use an emulator or separate device if you want to keep the installed GitHub build intact.
+The debug script creates `dist/OneBrowser-debug.apk` with package ID `app.one.browser.debug`. The release script creates and verifies `dist/OneBrowser-Android.apk`. Use `.\android\build.ps1 -Arm64` for the smaller `dist/OneBrowser-Android-arm64.apk`. Both release APKs share the original package ID and signing key.
 
 The first release build creates a private signing key and password under `.signing`. **Back up both files privately for future updates. Never commit or upload that folder.** A locally generated key cannot sign updates for the published APK.
 
 ## Integration tests
+
+Use `ONE_CHECK_PIP=1` with the Windows test host for the local playlist and camera controls. Use `ONE_CHECK_ADS=1` separately for the nine live ad-test pages. On Android open the Simple Test in the debug app and run `node tests/android-ads.mjs PORT` against a temporary ADB forwarding of that debug app's WebView developer endpoint. Remove the forwarding after the test. The release app does not enable WebView debugging.
 
 In one terminal, start `node tests/fixture.mjs`. This serves local pages and a silent video test on port 41872. In another PowerShell terminal, build and run the isolated Windows application.
 
@@ -85,6 +92,7 @@ For a simulated YouTube player, use `/player#pip-youtube`. The test pauses playb
 | [shared](../shared/) | Browser interface, reader, filter rules, media controls and first-video recovery |
 | [windows](../windows/) | WinForms and WebView2 host, Windows network helpers and packaging |
 | [android](../android/) | Android WebView host, PiP actions, VPN integration and APK build |
+| [vpn](../vpn/) | OpenVPN helper, local proxy, native build script and tests |
 | [tests](../tests/) | Node tests, local pages, Windows test driver and verification results |
 
 The blocklist snapshot in [shared/domains.txt](../shared/domains.txt) is unmodified and accompanied by its [GPL version 3 license](../shared/blocklist-license.txt). To update it, replace the snapshot with the current [Multi PRO mini domains file](https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro.mini-onlydomains.txt), review changes and rebuild both packages. The Windows distribution includes the Microsoft WebView2 SDK license and notices.

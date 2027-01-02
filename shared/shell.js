@@ -6,7 +6,8 @@ const defaults = [
  ['Reddit','https://www.reddit.com/'],['Wikipedia','https://www.wikipedia.org/'],['GitHub','https://github.com/']
 ];
 const engines = { DuckDuckGo:'https://duckduckgo.com/?q=', Google:'https://www.google.com/search?q=', Bing:'https://www.bing.com/search?q=', Brave:'https://search.brave.com/search?q=', Ecosia:'https://www.ecosia.org/search?q=' };
-let prefs = {engine:'DuckDuckGo',theme:'dusk',links:defaults,skipMask:7,bookmarks:[]};
+let prefs = {engine:'DuckDuckGo',theme:'dusk',links:defaults,skipMask:7,bookmarks:[],autoPip:false};
+let autoPipSession=1;
 let nextId = 0, tabs = [], active, mobile = false, mini = '', blocked = 0, panel = '', noticeTimer;
 let routes = [], route = '', extensions = [], pendingRoute = null;
 const host = window.OneHost;
@@ -47,7 +48,8 @@ function place() {
   const top = Math.round(document.querySelector('header').offsetHeight * devicePixelRatio);
   // Keep the Android player visible behind the menu used to enter PiP.
   const menuOverlay=mobile&&panel==='menu';
-  send('show',{id:(!panel||menuOverlay) && active?.url && !active.error ? active.id : 0,top,menuOverlay});
+  send('show',{id:(!panel||menuOverlay) && active?.url && !active.error ? active.id : 0,top,menuOverlay,
+    autoPip:prefs.autoPip&&!panel?autoPipSession:0});
 }
 function renderLinks(){
   document.body.dataset.theme=prefs.theme;
@@ -151,6 +153,7 @@ function drawStar(){
   const star=$('star');
   const saved=prefs.bookmarks.some(([,url])=>url===active.url);
   star.hidden=!active.url;
+  $('capture').hidden=!active.url||!!active.error;
   star.classList.toggle('saved',saved);
   star.title=saved?'Edit bookmark':'Bookmark this page';
   star.setAttribute('aria-label',star.title);
@@ -230,13 +233,15 @@ function menu(){
     row('bookmarks','saved','Bookmarks',String(prefs.bookmarks.length))+
     (active.url?row('back','back','Back')+(active.forward?row('forward','forward','Forward'):'')+row('reload','reload',active.loading?'Stop loading':'Reload')+row('reader','book','Reader mode')+row('add','plus','Add site shortcut'):'')+
     row('pip','float','Picture-in-picture')+row('music','music','Music mode')+
+    '<button class="row skip-setting auto-pip" role="switch" aria-checked="'+prefs.autoPip+'" data-act="autoPip">'+
+    icon('float')+'<span>Auto PiP for videos</span><strong>'+(prefs.autoPip?'On':'Off')+'</strong><i></i></button>'+
     row('skipper','skip','Auto-skipper',prefs.skipMask&1?'Ads on':'Ads off')+row('extensions','piece','Extensions')+
     '<hr>'+row('routes','globe','VPN & network',routeLabel())+row('protect','shield','Privacy protection',blocked+' blocked')+
     row('engines','search','Search engine',prefs.engine)+row('customize','tune','Customize')+row('clear','trash','Clear browsing data')+(mobile?row('quit','x','Close browser'):''));
 }
 function doAction(op,i){
   if(networkBusy&&op!=='quit')return;
-  if(networkLock&&!['routes','rotate','setupVpn','forgetVpn','wifiSettings','quit'].includes(op)){
+  if(networkLock&&!['routes','rotate','setupVpn','setupOpenVpn','forgetVpn','wifiSettings','quit'].includes(op)){
     if(op==='dismiss')note('Apply your network settings to resume browsing.');
     return;
   }
@@ -244,6 +249,12 @@ function doAction(op,i){
   switch(op) {
     case 'dismiss': if(panel==='error') doAction('home'); else dismiss(); break;
     case 'menu': menu();break;
+    case 'autoPip':
+      prefs.autoPip=!prefs.autoPip;
+      if(prefs.autoPip)autoPipSession++;
+      save();dismiss();
+      note(prefs.autoPip?'Playing videos will open in PiP':'Auto PiP off');
+      break;
     case 'engines':engineSettings();break;
     case 'chooseEngine':setEngine(Object.keys(engines)[i]);save();dismiss();break;
     case 'bookmarks':bookmarks();break;
@@ -278,6 +289,9 @@ function doAction(op,i){
     case 'address': dismiss();$('address').focus();$('address').select();break;
     case 'back': if(!active.back)doAction('home');else {active.error='';dismiss();send('back');}break;
     case 'reload': if(active.url){dismiss();send(active.loading?'stop':'reload');}break;
+    case 'capture':
+      if(active.url&&!active.error&&!panel&&!mini)send('capture');
+      break;
     case 'pip':case 'music':
       dismiss();
       if(active.url)send(op);
@@ -303,6 +317,7 @@ function doAction(op,i){
       dialog('clear','trash','Clear browsing data?','<p>This closes all tabs and removes session extensions, cookies, cached files and site storage. Your bookmarks, shortcuts and settings stay.</p><button class="primary" data-act="wipe">Clear and start fresh</button>');break;
     case 'routes':networkSettings();break;
     case 'rotate':applyNetwork();break;
+    case 'stopOpenVpn':switchOpenVpn(false);break;
     case 'wipe':send('wipe',{proxy:route});break;
     case 'extensions':showExtensions();send(op);break;
     case 'removeExtension':send(op,{value:extensions[i].id});break;
@@ -310,6 +325,9 @@ function doAction(op,i){
   }
 }
 function miniState(mode){
+  if(mode)firstVideo.cancel(active.id);
+  clearTimeout(playerNoticeTimer);
+  $('transportNote').hidden=true;
   cancelAnimationFrame(volumeFrame);volumeFrame=volumeHold=0;
   mini=mode;
   document.body.dataset.mini=mini;
@@ -346,8 +364,15 @@ volume.oninput=()=>{
     if(mini)send('media',{value:'volume',ratio:Number(volume.value)/100});
   });
 };
+let playerNoticeTimer;
 function nowPlaying(info){
   if(!mini || !info)return;
+  if(!mobile&&info.noNext){
+    const message=$('transportNote');
+    message.hidden=false;
+    clearTimeout(playerNoticeTimer);
+    playerNoticeTimer=setTimeout(()=>message.hidden=true,1800);
+  }
   if(Number.isFinite(info.volume)&&!volume.matches(':active')&&performance.now()>=volumeHold){
     drawVolume(info.muted?0:Math.round(100*Math.max(0,Math.min(1,info.volume))));
   }
@@ -372,6 +397,7 @@ function receive(msg){
       document.body.classList.toggle('mobile',mobile);
       try {const p=JSON.parse(msg.prefs);if(p&&Object.hasOwn(engines,p.engine)&&Array.isArray(p.links)) prefs=p;} catch {}
       if(!Array.isArray(prefs.bookmarks))prefs.bookmarks=[];
+      prefs.autoPip=prefs.autoPip===true;
       setEngine(prefs.engine);
       if(!Number.isInteger(prefs.skipMask)||prefs.skipMask<0||prefs.skipMask>7)prefs.skipMask=7;
       syncSkipper();renderLinks();render();place();
@@ -384,6 +410,8 @@ function receive(msg){
       break;
     case 'external': if(networkLock){launchAddress=msg.url;break;}if(active.url)newTab();visit(msg.url);break;
     case 'networkResult':finishNetwork(msg);break;
+    case 'openVpnPrepared':switchOpenVpn(true);break;
+    case 'openVpnLost':openVpnLost();break;
     case 'vpnProfile':
       androidProfile=!!msg.ready;
       if(panel==='routes'){networkSettings();$('vpnOn').checked=androidProfile;$('vpnOn').onchange();}

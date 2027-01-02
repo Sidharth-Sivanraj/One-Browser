@@ -1,5 +1,23 @@
 # Build verification
 
+## 1.5.0 on Windows and Android
+
+The Windows WebView2 test host and an Android API 37 emulator visited the [Can You Block It](https://canyoublockit.com/) Simple, eXtreme, Web Banners, Native Ads, Pop-Under Ads, Push Notification Ads, Content Blockers, Adblock Detector and Alternate Content pages. Android's Alternate Content page had a DNS failure on its first run and loaded on retry.
+
+| Check | Windows x64 | Android emulator |
+| --- | --- | --- |
+| Test pages loaded | 9 of 9 | 9 of 9 |
+| Pages with visible matched ad elements | 0 | 0 |
+| Pages with a large fixed overlay detected | 0 | 0 |
+| Scripted popup returned no window | 9 of 9 | 9 of 9 |
+| Web notifications | Permission ungranted | API unavailable |
+
+These are observations from the browser's own DOM checks. They do not certify a score, exercise every interactive trigger or establish what other visitors will see. The tests leave the site's detection messages and explanations visible. Ad availability and placement can vary.
+
+The silent local playlist checked automatic video PiP, Next in both players, expansion and the camera button. Windows saved a PNG in its isolated test folder. Android saved the visible page without the toolbar in Pictures. An Android update over 1.4.3 installed successfully. On the emulator, Next advanced playback in both players after a tap on the page. A fresh muted autoplay session could change items and then require a tap to start playback again. The ARM64 APK was packaged and signature-checked. Hardware testing on a OnePlus 8 remains outstanding.
+
+All 54 browser tests and three Go tests passed. The local VPN tests covered profile and certificate-name requirements, rejection of file references, DNS failure without a direct connection, HTTP forwarding and CONNECT tunneling. Both packaged helpers rejected a dummy invalid profile. The Windows isolated network test verified a repeated exit pauses browsing. No real VPN credentials, live Proton VPN connection or device adapter changes were used.
+
 ## Android YouTube video PiP in 1.4.3
 
 On the API 37 emulator, the silent `/player#pip-youtube` fixture paused twice during entry on 1.4.2 and remained paused. On 1.4.3 it recorded zero pauses on entry. The playback clock advanced in the floating window and continued after expansion. Double-tapping to enlarge the window kept the video in frame. The same page also kept playing in Music mode.

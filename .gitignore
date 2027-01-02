@@ -11,6 +11,7 @@ android/local.properties
 *.pfx
 *.key
 *.pem
+*.ovpn
 .env
 .env.*
 *.apk

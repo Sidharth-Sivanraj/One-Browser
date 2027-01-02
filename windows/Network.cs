@@ -110,19 +110,24 @@ namespace OneBrowser {
             try{
                 string next=(string)msg["proxy"];
                 bool vpn=(bool)msg["vpn"],mac=(bool)msg["mac"];
+                bool open=msg.ContainsKey("openvpn")&&(bool)msg["openvpn"];
+                if(open&&(vpn||mac||next!=""))throw new InvalidOperationException("Choose one VPN route.");
                 if(!Policy.ValidProxy(next)||(vpn&&next!=""))throw new InvalidOperationException("Invalid network profile.");
                 await Clear();
                 busy=true;
+                StopTunnel();
                 await DisconnectVpn();
                 if(mac&&!macReady){await ChangeEthernet(false);macReady=true;}
                 if(!mac&&((bool)msg["restore"]||macReady)){await ChangeEthernet(true);macReady=false;}
                 if(vpn)await ConnectVpn((string)msg["profile"]);
+                if(open)next=await ConnectTunnel();
                 proxy=next;
-                if((bool)msg["verify"])tag=await CheckExit();
+                if(open||(bool)msg["verify"])tag=await CheckExit();
+                if(open&&(tag==""||tunnel.HasExited))throw new InvalidOperationException("OpenVPN exit check failed. Reconnect or use system settings.");
             }catch(InvalidOperationException ex){error=ex.Message;}
             catch(System.ComponentModel.Win32Exception){error="The network change was unavailable or cancelled.";}
             catch(Exception){error="Network setup failed. Check your settings and retry.";}
-            finally{busy=false;}
+            finally{if(error!="")StopTunnel();busy=false;}
             Emit(new {type="networkResult",tag,error});
         }
     }

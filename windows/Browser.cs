@@ -33,7 +33,7 @@ namespace OneBrowser {
         bool busy,closing,allowClose,fullscreen,ready;
         string mini="";
         bool polling;
-        int ticks;
+        int ticks,autoPip;
         double scale=1;
         Rectangle normal;
         FormWindowState normalState;
@@ -99,9 +99,12 @@ namespace OneBrowser {
             Resize+=(s,e)=>LayoutViews();
             FormClosing+=OnClosing;
             counter.Tick+=(s,e)=>{
+                CheckTunnel();
                 if (blocked!=shownBlocked) Emit(new {type="blocked",value=shownBlocked=blocked});
-                if(mini!=""&&!polling&&++ticks%2==0&&tabs.TryGetValue(selected,out var current))
-                    _=ControlMedia(current,"state");
+                if(!polling&&++ticks%2==0&&tabs.TryGetValue(selected,out var current)){
+                    if(mini!="")_=ControlMedia(current,"state");
+                    else if(CanAutoPip(current))_=ControlMedia(current,"autopip",autoPip);
+                }
             };
         }
         int Edge=>WindowState==FormWindowState.Normal&&!fullscreen?(mini=="music"?4:3):0;
@@ -289,7 +292,8 @@ namespace OneBrowser {
             var options=new CoreWebView2EnvironmentOptions {
                 AreBrowserExtensionsEnabled=true,EnableTrackingPrevention=true,
                 AdditionalBrowserArguments="--disable-background-networking --disable-sync --force-webrtc-ip-handling-policy=disable_non_proxied_udp"+
-                    (proxy==""?"":" --proxy-server="+proxy)
+                    (proxy==""?"":" --proxy-server="+proxy)+
+                    (tunnel==null?"":" --proxy-bypass-list=<-loopback> --disable-quic")
             };
             return CoreWebView2Environment.CreateAsync(null,Path.Combine(session,"web"+epoch),options);
         }
@@ -422,16 +426,59 @@ namespace OneBrowser {
             }else{Bounds=fullRestore;WindowState=beforeFull;}
             LayoutViews();
         }
+        bool savingScreenshot;
+        async Task SaveScreenshot(Tab t){
+            if(savingScreenshot||t==null||t.Dead||t.Id!=selected||!t.View.Visible||t.Core==null||mini!="")return;
+            savingScreenshot=true;
+            try{
+                var folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),"One Browser");
+                #if TEST
+                folder=TestPath("shots");
+                #endif
+                using(var image=new MemoryStream()){
+                    var nav=t.Navigation;
+                    await t.Core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,image);
+                    if(closing||t.Dead||nav!=t.Navigation||selected!=t.Id||image.Length==0)return;
+                    Directory.CreateDirectory(folder);
+                    string path=Path.Combine(folder,"OneBrowser-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".png");
+                    using(var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write)){
+                        image.Position=0;await image.CopyToAsync(file);
+                    }
+                }
+                Note("Screenshot saved in Pictures / One Browser");
+            }catch(Exception){if(!closing)Note("Could not save the screenshot. Check your Pictures folder.");}
+            finally{savingScreenshot=false;}
+        }
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        bool IsForeground(){
+            #if TEST
+            if(Environment.GetEnvironmentVariable("ONE_CHECK_PIP")=="1")return true;
+            #endif
+            return GetForegroundWindow()==Handle;
+        }
+        bool CanAutoPip(Tab t)=>autoPip>0&&mini==""&&!busy&&!closing&&!fullscreen&&!networkLocked&&
+            t.Id>0&&selected==t.Id&&!t.Dead&&!t.Loading&&t.Url!=""&&t.Core!=null&&
+            WindowState!=FormWindowState.Minimized&&Visible&&IsForeground();
         async Task ControlMedia(Tab t,string action,double ratio=0){
             if(t==null||t.Dead||t.Core==null||t.Id!=selected||closing)return;
-            bool start=action=="pip"||action=="music";
+            bool automatic=action=="autopip";
+            bool start=automatic||action=="pip"||action=="music";
             if(!start&&mini=="")return;
             try{
                 polling=true;
                 var nav=t.Navigation;
                 string script="window.__onePlayer?.("+json.Serialize(action)+","+json.Serialize(ratio)+")";
                 var raw=await t.Core.ExecuteScriptAsync(script);
-                if(t.Dead||closing||t.Id!=selected||nav!=t.Navigation||(!start&&mini==""))return;
+                if(t.Dead||closing||nav!=t.Navigation)return;
+                if(automatic){
+                    if(raw=="null")return;
+                    if(!CanAutoPip(t)||autoPip!=ratio||raw.Length>105000){
+                        if(mini=="")await t.Core.ExecuteScriptAsync("window.__onePlayer?.('cancelAuto')");
+                        return;
+                    }
+                    action="pip";
+                }
+                if(t.Id!=selected||(!start&&mini==""))return;
                 if(raw=="null"||raw.Length>105000){
                     if(start)Note(action=="pip"?"Start a video on this page first.":"Start audio or video on this page first.");
                     else RestorePlayer();
@@ -456,13 +503,13 @@ namespace OneBrowser {
                 height=Math.Max(MinimumSize.Height,Math.Min(height,work.Height-40));
                 Bounds=new Rectangle(work.Right-width-20,work.Bottom-height-20,width,height);
                 Emit(new {type="mini",mode=mini,info});LayoutViews();
-            }catch(Exception){if(!closing){RestorePlayer();Note("The site did not expose a playable media element.");}}
+            }catch(Exception){if(!closing&&!automatic){RestorePlayer();Note("The site did not expose a playable media element.");}}
             finally{polling=false;}
         }
         void RestorePlayer(){
             if(mini=="")return;
             if(tabs.TryGetValue(selected,out var t)&&!t.Dead&&t.Core!=null)
-                _=t.Core.ExecuteScriptAsync("window.__onePlayer?.('restore')");
+                _=t.Core.ExecuteScriptAsync("window.__onePlayer?.('restore',"+autoPip+")");
             if(mini=="music")lastMusic=Size;else lastVideo=Size;
             mini="";TopMost=false;Region=null;
             shell.ZoomFactor=1;
@@ -510,6 +557,7 @@ namespace OneBrowser {
                     case "prefs":File.WriteAllText(Prefs,val);break;
                     case "network":await SwitchNetwork(msg);break;
                     case "networkReady":networkLocked=false;break;
+                    case "setupOpenVpn":PrepareOpenVpn();break;
                     case "setupVpn":
                         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:network-vpn"){UseShellExecute=true});
                         break;
@@ -522,6 +570,7 @@ namespace OneBrowser {
                         break;
                     case "show":
                         if(mini!="")break;
+                        autoPip=Convert.ToInt32(msg["autoPip"]);
                         if(selected!=id&&fullscreen)SetFullScreen(false);
                         top=Math.Max(1,Convert.ToInt32(msg["top"]));selected=id;
                         LayoutViews();break;
@@ -565,6 +614,7 @@ namespace OneBrowser {
                     case "reader":
                         if(t?.Core!=null&&await t.Core.ExecuteScriptAsync(reader)=="\"empty\"")Note("No readable article found.");
                         break;
+                    case "capture":await SaveScreenshot(t);break;
                     case "pip":case "music":await ControlMedia(t,op);break;
                     case "media":await ControlMedia(t,val,msg.ContainsKey("ratio")?Convert.ToDouble(msg["ratio"]):0);break;
                     case "restore":RestorePlayer();break;
@@ -572,7 +622,7 @@ namespace OneBrowser {
                     case "min":WindowState=FormWindowState.Minimized;break;
                     case "quit":Close();break;
                     case "wipe":
-                        var next=(string)msg["proxy"];
+                        var next=tunnel!=null?proxy:(string)msg["proxy"];
                         if(!Policy.ValidProxy(next)){Note("Invalid proxy");break;}
                         await Clear();proxy=next;Emit(new {type="clean"});break;
                     case "install":case "extensions":case "removeExtension":await ManageExtensions(op,val);break;
@@ -610,6 +660,7 @@ namespace OneBrowser {
             if(closing)return;
             closing=true;counter.Stop();Hide();
             while(busy)await Task.Delay(50);
+            StopTunnel();
             await Clear();
             try{await DisconnectVpn();}catch(Exception){MessageBox.Show("Check the VPN connection in Windows settings.",Text);}
             shell.Dispose();

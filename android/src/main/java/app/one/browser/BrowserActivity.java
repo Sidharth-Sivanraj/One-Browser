@@ -11,6 +11,7 @@ import android.graphics.Rect;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.*;
+import android.provider.MediaStore;
 import android.util.Rational;
 import android.util.SparseArray;
 import android.view.*;
@@ -38,6 +39,7 @@ public class BrowserActivity extends Activity {
     private FrameLayout root;
     private WebView shell;
     private VpnAccess vpn;
+    private OpenVpn openVpn;
     private WebView probe;
     private boolean networkLocked,checkingVpn;
     private Policy policy;
@@ -54,6 +56,9 @@ public class BrowserActivity extends Activity {
     private final Runnable checkPinnedPlayback=()->{
         if(!disposed&&!mini.isEmpty()&&isInPictureInPictureMode())controlMedia("pinned");
     };
+    private final Runnable checkNextPlayback=()->{
+        if(!disposed&&!mini.isEmpty()&&isInPictureInPictureMode())controlMedia("afterTrack");
+    };
     private String pendingHome;
     private boolean cleaned;
     private int playerVolume;
@@ -64,7 +69,8 @@ public class BrowserActivity extends Activity {
     private TextView pauseLabel;
     private final Runnable exitControls=()->setActionPage("");
     private boolean playing,polling,needsTap;
-    private int ticks;
+    private int ticks,autoPip;
+    private boolean pipSupported;
     private Rational aspect;
     private View full;
     private WebChromeClient.CustomViewCallback fullCallback;
@@ -84,9 +90,19 @@ public class BrowserActivity extends Activity {
     private final Runnable counter=new Runnable(){
         @Override public void run(){
             if(disposed)return;
+            if(!busy&&!networkLocked&&openVpn.running()&&!openVpn.alive()){
+                networkLocked=true;openVpn.stop();
+                if(!mini.isEmpty())restorePlayer();
+                hideFull();
+                for(int i=0;i<tabs.size();i++)tabs.valueAt(i).view.stopLoading();
+                emit(data("type","openVpnLost"));
+            }
             int n=blocked.get();
             if(lastBlocked!=n){lastBlocked=n;emit(data("type","blocked","value",n));}
-            if(!mini.isEmpty()&&!polling&&++ticks%2==0)controlMedia("state");
+            if(!polling&&++ticks%2==0){
+                if(!mini.isEmpty())controlMedia("state");
+                else if(canAutoPip(tabs.get(selected)))controlMedia("autopip");
+            }
             ui.postDelayed(this,500);
         }
     };
@@ -108,6 +124,8 @@ public class BrowserActivity extends Activity {
         super.onCreate(saved);
         prefs=getSharedPreferences("settings",MODE_PRIVATE);
         vpn=new VpnAccess(this);
+        openVpn=new OpenVpn(this,worker);
+        pipSupported=getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
         root=new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(21,21,31));
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->fitVideoFrame());
@@ -277,14 +295,16 @@ public class BrowserActivity extends Activity {
             if(!dead)view.getSettings().setMediaPlaybackRequiresUserGesture(true);
         }
         void playFromControl(String command,ValueCallback<String> callback){
-            // Android's system PiP buttons are outside the web page. Forward
-            // this explicit play or unmute action only for the current command.
+            playFromControl(command,callback,false);
+        }
+        void playFromControl(String command,ValueCallback<String> callback,boolean next){
+            // System PiP actions originate outside WebView. Next can swap
+            // the media source asynchronously after the click returns.
             view.getSettings().setMediaPlaybackRequiresUserGesture(false);
             ui.removeCallbacks(requireGesture);
-            ui.postDelayed(requireGesture,500);
+            ui.postDelayed(requireGesture,next?1200:500);
             view.evaluateJavascript(command,result->{
-                ui.removeCallbacks(requireGesture);
-                requireGesture.run();
+                if(!next){ui.removeCallbacks(requireGesture);requireGesture.run();}
                 if(callback!=null)callback.onReceiveValue(result);
             });
         }
@@ -457,6 +477,11 @@ public class BrowserActivity extends Activity {
             switch(command){
                 case "prev":case "resume":case "pause":case "next":
                     ui.removeCallbacks(checkPinnedPlayback);
+                    ui.removeCallbacks(checkNextPlayback);
+                    if(command.equals("next")||command.equals("prev")){
+                        ui.postDelayed(checkNextPlayback,700);
+                        ui.postDelayed(checkNextPlayback,2200);
+                    }
                     controlMedia(command);break;
                 case "levels":case "tracks":setActionPage(command);break;
                 case "return":setActionPage("");break;
@@ -478,11 +503,11 @@ public class BrowserActivity extends Activity {
             pipAction(R.drawable.less,"Volume down","down",5),back,pipAction(R.drawable.more,"Volume up","up",6));
         else if(actionPage.equals("tracks"))actions=Arrays.asList(
             pipAction(android.R.drawable.ic_media_previous,"Previous or back 10 seconds","prev",1),back,
-            pipAction(android.R.drawable.ic_media_next,"Next or forward 10 seconds","next",3));
+            pipAction(android.R.drawable.ic_lock_silent_mode_off,"Player volume","levels",7));
         else actions=Arrays.asList(
-            pipAction(android.R.drawable.ic_lock_silent_mode_off,"Player volume","levels",7),
+            pipAction(android.R.drawable.ic_menu_more,"More controls, previous and volume","tracks",8),
             pipAction(playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,playing?"Pause":"Play",playing?"pause":"resume",playing?2:9),
-            pipAction(android.R.drawable.ic_media_ff,"Previous and next controls","tracks",8));
+            pipAction(android.R.drawable.ic_media_next,"Next video or track","next",3));
         PictureInPictureParams.Builder params=new PictureInPictureParams.Builder().setAspectRatio(aspect).setActions(actions);
         if(Build.VERSION.SDK_INT>=31)params.setSeamlessResizeEnabled(!mini.equals("music"));
         return params.build();
@@ -546,10 +571,14 @@ public class BrowserActivity extends Activity {
     }
     private void restorePlayer(){
         ui.removeCallbacks(checkPinnedPlayback);
+        ui.removeCallbacks(checkNextPlayback);
         if(mini.isEmpty())return;
         setActionPage("");
         Tab t=tabs.get(selected);
-        if(t!=null&&!t.dead)t.view.evaluateJavascript("window.__onePlayer?.('restore')",null);
+        if(t!=null&&!t.dead){
+            t.restoreGesture();
+            t.view.evaluateJavascript("window.__onePlayer?.('restore',"+autoPip+")",null);
+        }
         if(videoFrame!=null&&t!=null&&!t.dead){
             t.view.setClipBounds(null);
             t.view.setScaleX(1);t.view.setScaleY(1);
@@ -561,24 +590,41 @@ public class BrowserActivity extends Activity {
         emit(data("type","mini","mode",""));
         layoutTabs();
     }
-    private void controlMedia(String action){
+    private boolean canAutoPip(Tab t){
+        return autoPip>0&&pipSupported&&mini.isEmpty()&&!disposed&&!exiting&&!busy&&!networkLocked&&
+            !menuOverlay&&volumePanel==null&&full==null&&hasWindowFocus()&&!isInPictureInPictureMode()&&
+            t!=null&&selected==t.id&&!t.dead&&!t.failed&&!t.loading;
+    }
+    private void controlMedia(String request){
+        boolean automatic=request.equals("autopip");
+        String action=automatic?"pip":request;
         Tab t=tabs.get(selected);
         boolean start=action.equals("pip")||action.equals("music");
-        if(start&&!getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)){
+        if(start&&!pipSupported){
             note("Picture-in-picture is unavailable on this device.");return;
         }
         if(t==null||t.dead||(!start&&mini.isEmpty()))return;
         polling=true;
-        String command="window.__onePlayer?.("+JSONObject.quote(action)+",null,true)";
+        int token=autoPip,revision=t.revision;
+        String command="window.__onePlayer?.("+JSONObject.quote(request)+","+(automatic?Integer.toString(token):"null")+",true)";
         ValueCallback<String> result=raw->{
             polling=false;
-            if(disposed||t.dead||selected!=t.id||(!start&&mini.isEmpty()))return;
+            if(disposed||t.dead||revision!=t.revision)return;
+            if(automatic){
+                if(raw==null||"null".equals(raw))return;
+                if(!canAutoPip(t)||token!=autoPip||raw.length()>105000){
+                    if(mini.isEmpty())t.view.evaluateJavascript("window.__onePlayer?.('cancelAuto')",null);
+                    return;
+                }
+            }
+            if(selected!=t.id||(!start&&mini.isEmpty())||(start&&!mini.isEmpty()))return;
             try{
                 if(raw==null||raw.length()>105000||"null".equals(raw)){
                     if(start)note(action.equals("pip")?"Start a video on this page first.":"Start audio or video on this page first.");
                     return;
                 }
                 JSONObject info=new JSONObject(raw);
+                if(action.equals("next")&&info.optBoolean("noNext"))note("No next item available");
                 playerVolume=info.optBoolean("muted")?0:(int)Math.round(info.optDouble("volume",1)*100);
                 if(volumePanel!=null){levelBar.setProgress(playerVolume);levelText.setText(playerVolume+"%");}
                 boolean wasPlaying=playing,neededTap=needsTap;
@@ -607,7 +653,9 @@ public class BrowserActivity extends Activity {
                 restorePlayer();note("Picture-in-picture is unavailable.");
             }
         };
-        if(action.equals("resume"))t.playFromControl(command,result);
+        if(action.equals("pause"))t.restoreGesture();
+        if(action.equals("next")||action.equals("prev")||action.equals("afterTrack"))t.playFromControl(command,result,true);
+        else if(action.equals("resume"))t.playFromControl(command,result);
         else t.view.evaluateJavascript(command,result);
     }
     private void sendExtensions(){
@@ -615,8 +663,83 @@ public class BrowserActivity extends Activity {
         for(ContentExtension ext:extensions)items.put(data("id",ext.id,"name",ext.name));
         emit(data("type","extensions","items",items));
     }
+    private boolean capturing;
+    private static final int SAVE_PICTURE=74;
+    private Tab pendingCapture;
+    private int captureRevision;
+    @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
+        super.onRequestPermissionsResult(code,names,results);
+        if(code!=SAVE_PICTURE)return;
+        Tab t=pendingCapture;pendingCapture=null;
+        if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED){
+            if(t!=null&&t.revision==captureRevision)capture(t);
+        }else note("Grant storage access to save screenshots on this Android version.");
+    }
+    private void capture(Tab t){
+        if(capturing||t==null||t.dead||t.failed||selected!=t.id||!t.view.isShown()||
+            !mini.isEmpty()||menuOverlay||volumePanel!=null||full!=null)return;
+        if(Build.VERSION.SDK_INT<29&&checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)!=PackageManager.PERMISSION_GRANTED){
+            pendingCapture=t;captureRevision=t.revision;
+            requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},SAVE_PICTURE);
+            return;
+        }
+        int[] xy=new int[2];t.view.getLocationInWindow(xy);
+        Rect frame=new Rect(xy[0],xy[1],xy[0]+t.view.getWidth(),xy[1]+t.view.getHeight());
+        int revision=t.revision;
+        capturing=true;
+        try{
+            Bitmap image=Bitmap.createBitmap(frame.width(),frame.height(),Bitmap.Config.ARGB_8888);
+            PixelCopy.request(getWindow(),frame,image,status->{
+                if(status!=PixelCopy.SUCCESS||disposed||t.dead||selected!=t.id||revision!=t.revision||menuOverlay||!t.view.isShown()){
+                    image.recycle();capturing=false;
+                    if(!disposed)note("Screenshot unavailable. Try again on the page.");
+                    return;
+                }
+                worker.execute(()->{
+                    boolean saved=saveImage(image);
+                    image.recycle();
+                    ui.post(()->{capturing=false;if(!disposed)note(saved?"Screenshot saved in Pictures / One Browser":"Could not save screenshot.");});
+                });
+            },ui);
+        }catch(IllegalArgumentException|OutOfMemoryError ex){capturing=false;note("Screenshot unavailable.");}
+    }
+    private boolean saveImage(Bitmap image){
+        ContentResolver resolver=getContentResolver();
+        ContentValues values=new ContentValues();
+        String name="OneBrowser-"+System.currentTimeMillis()+".png";
+        values.put(MediaStore.Images.Media.DISPLAY_NAME,name);
+        values.put(MediaStore.Images.Media.MIME_TYPE,"image/png");
+        Uri target=null;
+        try{
+            if(Build.VERSION.SDK_INT>=29){
+                values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/One Browser");
+                values.put(MediaStore.Images.Media.IS_PENDING,1);
+            }else{
+                File dir=new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),"One Browser");
+                if(!dir.isDirectory()&&!dir.mkdirs())return false;
+                values.put(MediaStore.Images.Media.DATA,new File(dir,name).getAbsolutePath());
+            }
+            target=resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+            if(target==null)return false;
+            try(OutputStream out=resolver.openOutputStream(target)){
+                if(out==null||!image.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException();
+            }
+            if(Build.VERSION.SDK_INT>=29){
+                values.clear();values.put(MediaStore.Images.Media.IS_PENDING,0);
+                if(resolver.update(target,values,null,null)<1)throw new IOException();
+            }
+            return true;
+        }catch(IOException|RuntimeException ex){
+            if(target!=null)try{resolver.delete(target,null,null);}catch(RuntimeException ignored){}
+            return false;
+        }
+    }
     @Override protected void onActivityResult(int request,int result,Intent intent){
         super.onActivityResult(request,result,intent);
+        if(request==OpenVpn.PICK){
+            if(result==RESULT_OK&&intent!=null)openVpn.read(intent.getData(),()->emit(data("type","openVpnPrepared")));
+            return;
+        }
         if(request==VpnAccess.CONSENT){
             vpn.consent(result==RESULT_OK);
             profileResult(result==RESULT_OK?"":"VPN authorization was declined.");
@@ -649,11 +772,19 @@ public class BrowserActivity extends Activity {
                 emit(data("type","init","mobile",true,"vpnReady",vpn.ready(),"prefs",prefs.getString("ui",""),"url",start));
                 counter.run();break;
             case "setupVpn":vpn.setup(this::profileResult);break;
+            case "setupOpenVpn":openVpn.choose();break;
             case "forgetVpn":vpn.forget(this::profileResult);break;
             case "wifiSettings":startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS));break;
             case "network":
                 networkLocked=true;
+                openVpn.stop();
                 checkingVpn=msg.optBoolean("vpn");
+                if(msg.optBoolean("openvpn")){
+                    checkingVpn=false;busy=true;
+                    destroyPages();
+                    openVpn.connect(address->clearSession(address,false,true),error->networkResult(error,""));
+                    break;
+                }
                 clearSession(msg.optString("proxy"),false,msg.optBoolean("verify"));break;
             case "networkReady":networkLocked=false;break;
             case "prefs":prefs.edit().putString("ui",msg.getString("value")).apply();break;
@@ -670,6 +801,7 @@ public class BrowserActivity extends Activity {
                 break;
             case "show":
                 if(!mini.isEmpty())break;
+                autoPip=msg.optInt("autoPip");
                 if(selected!=id){hideFull();setActionPage("");}
                 menuOverlay=msg.optBoolean("menuOverlay");
                 selected=id;top=msg.getInt("top");layoutTabs();break;
@@ -687,6 +819,7 @@ public class BrowserActivity extends Activity {
             case "reload":if(t!=null){t.cancelRetry();t.view.reload();}break;
             case "stop":if(t!=null){t.cancelRetry();t.view.stopLoading();t.loading=false;t.update();}break;
             case "reader":if(t!=null)t.view.evaluateJavascript(reader,s->{if("\"empty\"".equals(s))note("No readable article found.");});break;
+            case "capture":capture(t);break;
             case "pip":case "music":controlMedia(op);break;
             case "extensions":sendExtensions();break;
             case "install":
@@ -694,7 +827,7 @@ public class BrowserActivity extends Activity {
                 break;
             case "removeExtension":
                 extensions.removeIf(ext->ext.id.equals(msg.optString("value")));sendExtensions();note("Reload pages to apply.");break;
-            case "wipe":clearSession(msg.optString("proxy"),false);break;
+            case "wipe":clearSession(openVpn.running()?proxy:msg.optString("proxy"),false);break;
             case "quit":clearSession("",true);break;
         }
     }
@@ -721,6 +854,10 @@ public class BrowserActivity extends Activity {
         emit(data("type","vpnProfile","ready",vpn.ready(),"error",error));
     }
     private void networkResult(String error,String tag){
+        if(openVpn.running()&&(!error.isEmpty()||tag.isEmpty()||!openVpn.alive())){
+            openVpn.stop();
+            if(error.isEmpty())error="OpenVPN exit check failed. Reconnect or use system settings.";
+        }
         if(probe!=null){probe.stopLoading();probe.destroy();probe=null;}
         busy=false;
         emit(data("type","networkResult","error",error,"tag",tag));
@@ -796,7 +933,11 @@ public class BrowserActivity extends Activity {
             try{
                 ProxyController p=ProxyController.getInstance();
                 if(next.isEmpty())p.clearProxyOverride(ui::post,finishChange);
-                else p.setProxyOverride(new ProxyConfig.Builder().addProxyRule(next).build(),ui::post,finishChange);
+                else{
+                    ProxyConfig.Builder builder=new ProxyConfig.Builder().addProxyRule(next);
+                    if(openVpn.running())builder.removeImplicitRules();
+                    p.setProxyOverride(builder.build(),ui::post,finishChange);
+                }
             }catch(IllegalArgumentException err){
                 busy=false;
                 if(networkLocked)networkResult("Invalid proxy. Check the address and retry.","");
@@ -806,6 +947,8 @@ public class BrowserActivity extends Activity {
     }
     @Override protected void onDestroy(){
         disposed=true;
+        if(openVpn!=null)openVpn.close();
+        ui.removeCallbacks(checkNextPlayback);
         try{vpn.stop();}catch(RuntimeException ignored){}
         if(probe!=null){probe.destroy();probe=null;}
         ui.removeCallbacks(exitControls);

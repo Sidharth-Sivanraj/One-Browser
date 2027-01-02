@@ -3,6 +3,21 @@
   if(window.top!==window || window.__onePlayer)return;
   let mode='', output=null, artwork='', lastCover='', owner=null, lastThumb='', style, sheet, lastSent='';
   let entering=null,needsTap=false,videoFrame=null;
+  let inlineVideo=null,autoSession=0,changingTrack=null;
+  // Sites can expose a playlist only through their media keys. Keep the
+  // registered commands available to PiP without replacing the site's handler.
+  const session=navigator.mediaSession,tracks=new Map();
+  if(session?.setActionHandler)try{
+    const register=session.setActionHandler;
+    session.setActionHandler=function(action,handler){
+      const result=register.apply(this,arguments);
+      if(this===session&&(action==='nexttrack'||action==='previoustrack')){
+        if(typeof handler==='function')tracks.set(action,handler);
+        else tracks.delete(action);
+      }
+      return result;
+    };
+  }catch{}
   const videoCSS = [
     'html,body { background:black!important; margin:0!important; overflow:hidden!important; width:100%!important;height:100%!important }',
     'body * { visibility:hidden!important; pointer-events:none!important }',
@@ -55,11 +70,60 @@
       document.documentElement.append(style);
     }
   }
-  function choose(videoOnly){
+  function changeTrack(media,back){
+    const action=back?'previoustrack':'nexttrack';
+    const handler=tracks.get(action);
+    if(handler)try{
+      Promise.resolve(handler({action})).catch(()=>{});
+      return true;
+    }catch{}
+    // Match transport controls only. A generic Next link could be a page
+    // navigation, form submission or an ad.
+    const player=media.closest?.('.html5-video-player,ytmusic-player-bar,.video-js,.plyr,[data-media-player]');
+    const word=back?'Previous':'Next';
+    const selector=[back?'.ytp-prev-button':'.ytp-next-button',
+      'button[aria-label="'+word+' track" i]','button[aria-label="'+word+' video" i]',
+      'button[aria-label="'+word+' song" i]','button[title="'+word+' track" i]',
+      '[role="button"][aria-label="'+word+' video" i]',
+      '[data-testid="control-button-'+(back?'skip-back':'skip-forward')+'"]'];
+    if(!back)selector.push('button[aria-label="Play next" i]','button[aria-label="Play next video" i]');
+    const scoped=selector.concat(['button[aria-label="'+word+'" i]','button[title="'+word+'" i]']);
+    for(const root of [player,document]){
+      if(!root)continue;
+      const controls=root.querySelectorAll((root===player?scoped:selector).join(','));
+      for(const button of controls){
+        if(button===media||!button.getClientRects?.().length||button.disabled||
+           button.closest('form,[inert],[disabled],[aria-disabled="true"],.ytp-ad-player-overlay'))continue;
+        button.click();
+        return true;
+      }
+    }
+    if(/(^|\.)youtube(?:-nocookie)?\.com$/i.test(location.hostname)){
+      const api=player||document.querySelector('#movie_player');
+      const method=back?'previousVideo':'nextVideo';
+      if(typeof api?.[method]==='function'){api[method]();return true;}
+    }
+    return false;
+  }
+  function videoKey(){
+    if(!/(^|\.)youtube(?:-nocookie)?\.com$/i.test(location.hostname))return '';
+    return (location.search||'').match(/[?&]v=([^&]+)/)?.[1]||location.pathname;
+  }
+  function autoCandidate(m){
+    if(m.paused||m.ended||m.error||m.seeking||m.readyState<2||!m.videoWidth||!m.videoHeight||
+       !m.isConnected||m.closest?.('.ad-showing,.ad-interrupting,.video-ads,[hidden],[inert]'))return false;
+    const box=m.getBoundingClientRect();
+    if(!box.width||!box.height||box.right<=0||box.bottom<=0||box.left>=window.innerWidth||box.top>=window.innerHeight)return false;
+    if(m.checkVisibility)return m.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
+    const style=getComputedStyle(m);
+    return style.visibility==='visible'&&style.opacity!=='0';
+  }
+  function choose(videoOnly,automatic=false){
     const nodes=[...document.querySelectorAll(videoOnly?'video':'audio,video')];
     let score=-Infinity, choice=null;
     for(const m of nodes){
       if(!m.currentSrc && !m.srcObject && !m.readyState)continue;
+      if(automatic&&!autoCandidate(m))continue;
       const area=m.clientWidth*m.clientHeight;
       const weight=(!m.paused&&!m.ended?1e9:0) + (!m.muted&&m.volume>0?1e7:0) +
         ((m.currentTime>0&&!m.ended)?1e6:0) + (m===output?1e5:0) + Math.min(area,999999);
@@ -101,7 +165,7 @@
     }catch{}
   }
   function stop(){
-    entering=null;needsTap=false;
+    entering=changingTrack=null;needsTap=false;
     resetVideo();
     mode='';artwork=lastCover=lastSent=lastThumb='';output=owner=null;
   }
@@ -140,10 +204,29 @@
     });
   });
   function control(action,ratio,android=false){
-    if(action==='restore'){stop();return null;}
+    if(action==='cancelAuto'){if(autoSession)stop();return null;}
+    if(['pause','play','resume','next','prev'].includes(action))changingTrack=null;
+    if(action==='restore'){
+      // Expanding the player opts this item out, even across pause/resume.
+      // A different item in the same single-page app can still open in PiP.
+      if(output)inlineVideo={media:output,src:output.currentSrc,stream:output.srcObject,key:videoKey(),
+        session:ratio||autoSession};
+      stop();return null;
+    }
+    const automatic=action==='autopip';
+    if(automatic){
+      if(!ratio||mode||document.hidden||document.fullscreenElement||document.pictureInPictureElement||
+          document.getElementById('one-browser-article'))return null;
+      action='pip';
+    }
+    let first;
     if(action==='pip'||action==='music'){
-      const first=choose(action==='pip');
+      first=choose(action==='pip',automatic);
       if(!first)return null;
+      if(automatic&&inlineVideo?.session===ratio&&inlineVideo.media===first&&
+         inlineVideo.src===first.currentSrc&&inlineVideo.stream===first.srcObject&&inlineVideo.key===videoKey())return null;
+      inlineVideo=null;
+      autoSession=automatic?ratio:0;
       stop();mode=action;
       if(android&&!first.paused&&!first.ended){
         entering={media:first,src:first.currentSrc,stream:first.srcObject,url:location.href,
@@ -155,7 +238,7 @@
     if(entering&&(!entering.media.isConnected||entering.media.ended||entering.media.error||
        entering.media.currentSrc!==entering.src||entering.media.srcObject!==entering.stream||
        location.href!==entering.url||Date.now()>entering.until))entering=null;
-    let media=entering?.media||output;
+    let media=first||entering?.media||output;
     if(!entering&&(!media?.isConnected||media.ended||media.paused))media=choose(mode==='pip');
     // Android sends one 'pinned' event after PiP entry. Never force playback
     // from a recurring state poll or after a transport action from the user.
@@ -177,6 +260,7 @@
       output=media;
     }
     const duration=Number.isFinite(media.duration)?media.duration:0;
+    let noNext=false;
     try{
       if(action==='volume'&&Number.isFinite(ratio)){
         const level=Math.max(0,Math.min(1,ratio));
@@ -199,15 +283,24 @@
         else media.pause();
       } else if(action==='seek'&&duration&&Number.isFinite(ratio)){
         media.currentTime=Math.max(0,Math.min(1,ratio))*duration;
+      }else if(action==='afterTrack'&&changingTrack){
+        // A system Next tap can switch the source asynchronously. Only
+        // resume the new item, once, and never override a later Pause.
+        const prior=changingTrack;
+        if(Date.now()>prior.until)changingTrack=null;
+        else if(prior.media!==media||prior.src!==media.currentSrc||prior.stream!==media.srcObject||prior.key!==videoKey()){
+          changingTrack=null;
+          if(media.paused&&!media.ended&&!media.error&&media.isConnected&&!document.hidden)resumeAndroid(media);
+        }
       } else if(action==='prev'||action==='next'){
         const back=action==='prev';
-        const player=media.closest('.html5-video-player')||document;
-        const selector=back?'.ytp-prev-button,button[aria-label="Previous track" i]':'.ytp-next-button,button[aria-label="Next track" i]';
-        const button=player.querySelector(selector);
-        if(button&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'&&button.getClientRects().length)button.click();
-        else if(media.seekable.length)media.currentTime=Math.max(media.seekable.start(0),Math.min(media.seekable.end(media.seekable.length-1),media.currentTime+(back?-10:10)));
+        const prior={media,src:media.currentSrc,stream:media.srcObject,key:videoKey(),until:Date.now()+3500};
+        if(!changeTrack(media,back)){
+          if(back&&media.seekable?.length)media.currentTime=Math.max(media.seekable.start(0),media.currentTime-10);
+          else if(!back)noNext=true;
+        }else if(android)changingTrack=prior;
       }
-    }catch{}
+    }catch{if(action==='next')noNext=true;}
     if(!mode)return null;
     const meta=navigator.mediaSession?.metadata;
     const title=(meta?.title||document.title||'Now playing').slice(0,180);
@@ -215,6 +308,7 @@
     const info={playing:!media.paused&&!media.ended,volume:media.volume,muted:media.muted,title,artist:(meta?.artist||location.hostname).slice(0,120),
       position:media.currentTime||0,duration,aspect:media.videoHeight?media.videoWidth/media.videoHeight:16/9};
     if(info.playing)needsTap=false;
+    if(noNext)info.noNext=true;
     if(videoFrame)info.frame=videoFrame;
     if(needsTap)info.needsTap=true;
     if(lastSent!==artwork){info.cover=artwork;lastSent=artwork;}

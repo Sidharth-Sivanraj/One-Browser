@@ -14,6 +14,55 @@ namespace OneBrowser {
         async Task SelfTest(){
             try {
                 Log("Shell ready");
+                if(Environment.GetEnvironmentVariable("ONE_CHECK_PIP")=="1"){
+                    var ui=shell.CoreWebView2;
+                    const string toggle="doAction('menu'); document.querySelector('[data-act=autoPip]').click()";
+                    await ui.ExecuteScriptAsync("if(prefs.autoPip){"+toggle+"} visit('http://127.0.0.1:41872/playlist')");
+                    await Task.Delay(3100);
+                    var testTab=tabs[selected];
+                    Log("Before "+await testTab.Core.ExecuteScriptAsync("[document.title,document.querySelector('video')?.paused,document.hidden]"));
+                    await ui.ExecuteScriptAsync("$('capture').click()");
+                    await Task.Delay(750);
+                    await ui.ExecuteScriptAsync(toggle);
+                    for(int i=0;i<24&&mini=="";i++)await Task.Delay(400);
+                    Log("Automatic "+mini+" "+autoPip+" "+(ActiveForm==this)+" "+testTab.Loading);
+                    if(mini!="pip")throw new Exception("No auto PiP");
+                    foreach(string expected in new[]{"Clip 2","Clip 3"}){
+                        if(expected=="Clip 3"){await ui.ExecuteScriptAsync("doAction('music')");await Task.Delay(950);}
+                        await CaptureShell("controls-"+mini);
+                        await ui.ExecuteScriptAsync("document.querySelector('#transport [data-act=next]').click()");
+                        await Task.Delay(1000);
+                        Log(mini+" Next "+testTab.Core.DocumentTitle);
+                        if(testTab.Core.DocumentTitle!=expected)throw new Exception("Next did not change tracks");
+                        await ui.ExecuteScriptAsync("doAction('restore')");
+                        await Task.Delay(2200);
+                        if(mini!="")throw new Exception("Auto PiP reopened after expand");
+                    }
+                    await ui.ExecuteScriptAsync(toggle);
+                    await ui.ExecuteScriptAsync("doAction('routes');$('openVpn').open=true");
+                    await CaptureShell("openvpn");
+                    Log("PiP passed");
+                    return;
+                }
+                if(Environment.GetEnvironmentVariable("ONE_CHECK_ADS")=="1"){
+                    foreach(string path in new[]{"testing","extreme-test","web-banners","native-ads","pop-under-ads","push-notification-ads","content-blockers","adblock-detector","alternate-content"}){
+                        string prefix=path=="testing"||path=="extreme-test"?"":"advanced-adblocker-test/";
+                        int before=blocked;
+                        await shell.CoreWebView2.ExecuteScriptAsync("visit('https://canyoublockit.com/"+prefix+path+"/')");
+                        await Task.Delay(1800);
+                        for(int i=0;i<32&&tabs[selected].Loading;i++)await Task.Delay(400);
+                        await Task.Delay(3900);
+                        var testTab=tabs[selected];
+                        Log(path+" blocked="+(blocked-before)+" "+await testTab.Core.ExecuteScriptAsync(@"(()=>{
+                            const shown=s=>[...document.querySelectorAll(s)].filter(x=>x.getClientRects().length&&getComputedStyle(x).visibility!=='hidden');
+                            return {title:document.title,body:document.body.innerText.length,
+                              ads:shown('ins.adsbygoogle,iframe[src*=""adsystem""],iframe[src*=""bannersnack""],#interads,#AlternateMessage img,.an-advert-banner,.ad_widget,.adBanner').length,
+                              frames:shown('iframe').map(x=>x.hostname||x.src.slice(0,55)),popups:window.open('about:blank')===null,
+                              notifications:window.Notification?.permission,overlays:shown('body>*').filter(x=>getComputedStyle(x).position==='fixed'&&x.offsetHeight>150).map(x=>x.id||x.className)};
+                        })()"));
+                    }
+                    return;
+                }
                 if(Environment.GetEnvironmentVariable("ONE_CHECK_WATCH")=="1"){
                     // Exercise the real watch-page layout with media deliberately blocked.
                     await shell.CoreWebView2.ExecuteScriptAsync("visit('https://www.youtube.com/watch?v=jNQXAC9IVRw')");

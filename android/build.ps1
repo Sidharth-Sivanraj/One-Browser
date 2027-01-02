@@ -1,13 +1,16 @@
-param([switch]$Debug)
+param([switch]$Debug,[switch]$Arm64)
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 node build.mjs
 if ($LASTEXITCODE) {throw 'UI compilation failed'}
 if (!$env:ANDROID_HOME) {$env:ANDROID_HOME="$env:USERPROFILE\AppData\Local\Android\Sdk"}
+& .\vpn\build.ps1 -Platform android
 $gradle=(Get-ChildItem "$env:USERPROFILE\.gradle\wrapper\dists\gradle-8.14-bin\*\gradle-8.14\bin\gradle.bat" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
 if (!$gradle) {$gradle='gradle'}
 $task=if($Debug){'assembleDebug'}else{'assembleRelease'}
-& $gradle -p android --console=plain $task
+$extra=@()
+if($Arm64){$extra+='-PoneArm64'}
+& $gradle -p android --console=plain $task @extra
 if ($LASTEXITCODE) {throw 'Android compilation failed'}
 New-Item -ItemType Directory -Force dist | Out-Null
 if ($Debug) {
@@ -30,7 +33,8 @@ if (!(Test-Path $key)) {
     if ($LASTEXITCODE) {throw 'Failed to create local signing key'}
 }
 $signer="$env:ANDROID_HOME\build-tools\36.0.0\apksigner.bat"
-& $signer sign --ks $key --ks-pass "file:$pass" --ks-key-alias one --v4-signing-enabled false --out "dist\OneBrowser-Android.apk" "android\build\outputs\apk\release\OneBrowser-release-unsigned.apk"
+$output=if($Arm64){'dist\OneBrowser-Android-arm64.apk'}else{'dist\OneBrowser-Android.apk'}
+& $signer sign --ks $key --ks-pass "file:$pass" --ks-key-alias one --v4-signing-enabled false --out $output "android\build\outputs\apk\release\OneBrowser-release-unsigned.apk"
 if ($LASTEXITCODE) {throw 'APK signing failed'}
-& $signer verify --verbose "dist\OneBrowser-Android.apk"
+& $signer verify --verbose $output
 if ($LASTEXITCODE) {throw 'APK signature verification failed'}

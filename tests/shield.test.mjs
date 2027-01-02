@@ -12,7 +12,7 @@ test('audio-only island supports metadata, seek, skip, pause, resume and restore
   const window={addEventListener(){}};window.top=window;
   const document={querySelector:()=>null,querySelectorAll:s=>s.includes('audio')?[audio]:[]};
   const navigator={mediaSession:{metadata:{title:'Alpine dusk',artist:'Sample'}}};
-  vm.runInNewContext(mediaScript,{window,document,navigator});
+  vm.runInNewContext(mediaScript,{window,document,navigator,location:{hostname:'player.test'}});
   const run=window.__onePlayer;
   assert.equal(run('pip'),null);
   assert.equal(run('music').title,'Alpine dusk');
@@ -28,8 +28,9 @@ test('audio-only island supports metadata, seek, skip, pause, resume and restore
   assert.equal(run('state').volume,.24);
   assert.equal(run('volume',.2).muted,false);
   assert.equal(run('seek',.5).position,100);
-  assert.equal(run('next').position,110);
-  assert.equal(run('prev').position,100);
+  assert.equal(run('next').noNext,true);
+  assert.equal(run('state').position,100);
+  assert.equal(run('prev').position,90);
   assert.equal(run('play').playing,false);
   assert.equal(run('play').playing,true);
   run('restore');
@@ -46,6 +47,15 @@ function page(hostname,query=()=>null,all=()=>[]) {
     setInterval:cb=>timers.push(cb),MutationObserver:class{observe(){}disconnect(){}}});
   return {window,document,listeners,timers,style};
 }
+test('ad platforms, interstitial scripts and fallback banners are covered without hiding test results',()=>{
+  const paths=new RegExp(readFileSync('shared/paths.txt','utf8').trim(),'i');
+  for(const url of ['/wp-content/plugins/interstitial-ads/js/interads.js','/popunder.min.js','/adsbygoogle.js'])assert.ok(paths.test(url));
+  const domains=new Set(['domains','extra-domains'].flatMap(f=>readFileSync('shared/'+f+'.txt','utf8').split(/\r?\n/)));
+  for(const domain of ['googlesyndication.com','amazon-adsystem.com','cdn.bannersnack.com','12ezo5v60.com','fvcwqkkqmuv.com','ybs2ffs7v.com','steadfastsystem.com'])assert.ok(domains.has(domain),domain);
+  const {style}=page('canyoublockit.com');
+  for(const selector of ['#interads','.ad_widget','ins.adsbygoogle','#AlternateMessage'])assert.ok(style.textContent.includes(selector));
+  assert.ok(!style.textContent.includes('myAdblockMessage'));
+});
 test('popups, tracking parameters and new-tab links',()=>{
   const {window,listeners,style}=page('example.com');
   assert.equal(window.open('https://example.org'),null);

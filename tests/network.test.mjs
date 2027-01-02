@@ -13,6 +13,33 @@ function create(){
     '\nnetworkSettings=()=>{};launchAddress="https://example.org/";',ui);
   return {ui,calls,locked:()=>vm.runInContext('networkLock',ui)};
 }
+test('a browser OpenVPN session waits for verification, forgets credentials and pauses after a loss',()=>{
+  const {ui,locked,calls}=create();
+  ui.switchOpenVpn(true);
+  assert.ok(locked());
+  assert.equal(calls[0][1].openvpn,true);
+  assert.equal(calls[0][1].verify,true);
+  assert.equal(calls[0][1].vpn,false);
+  assert.equal(ui.prefs.network,undefined);
+  ui.finishNetwork({tag:'f'.repeat(64)});
+  assert.equal(ui.prefs.network,undefined);
+  assert.equal(ui.routeLabel(),'OpenVPN');
+  ui.openVpnLost();
+  assert.ok(locked());
+  assert.equal(ui.routeLabel(),'Paused');
+  ui.switchOpenVpn(false);
+  ui.finishNetwork({});
+  assert.equal(locked(),false);
+  assert.equal(ui.routeLabel(),'Off');
+});
+test('an unsuccessful OpenVPN connection keeps the launch address on hold',()=>{
+  const {ui,locked,calls}=create();
+  ui.switchOpenVpn(true);
+  ui.finishNetwork({error:'No connection'});
+  assert.ok(locked());
+  assert.equal(ui.prefs.network,undefined);
+  assert.equal(calls.length,1);
+});
 test('network options are disabled by default and exclude unsafe route strings',()=>{
   const {ui,calls}=create();
   assert.equal(ui.routeLabel(),'Off');

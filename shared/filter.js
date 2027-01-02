@@ -18,8 +18,19 @@
     '.ad-placement', '.ad-placeholder', '.ad-label', '.ads-container', '.adblock-container',
     '.banner-ad', '.display-ad', '.native-ad', '.sponsored-post', '.sponsored-content',
     '.outbrain', '.OUTBRAIN', '.taboola', '.trc_rbox', '#ad-banner', '#ad-container',
-    '#ads', '#ad_popup', '.ad-popup', '.popup-ad', '.popup-ads', '.sticky-ad'
+    '#ads', '#ad_popup', '.ad-popup', '.popup-ad', '.popup-ads', '.sticky-ad',
+    '#interads', '#ad_banner', '.adBanner', '.ad_widget', '.an-advert-banner',
+    'iframe[src*=".amazon-adsystem.com/"]', 'iframe[src*=".bannersnack.com/"]',
+    'ins[data-ad-format]', '.code-block:has(>ins.adsbygoogle)', '.interstitial-ad',
+    '[data-ad-type="native"]', '[data-ad-format="autorelaxed"]',
+    '#AlternateMessage a[href*="ref=as_li_"]', 'a[href*="ref=as_li_"]:has(>img:only-child)'
   ];
+  if(site('canyoublockit.com')){
+    // Target the fallback banner and the ad overlay. Keep instructions,
+    // examples and the site's own test results intact.
+    css.push('#AlternateMessage:has(a[href*="amazon."])','#interads-bar',
+      'img[src*="/2021/04/Custom-Image.jpg"]','.an-sponsored');
+  }
   if (youtube) css.push('ytd-ad-slot-renderer','ytm-ad-slot-renderer','ytd-display-ad-renderer',
     'ytd-promoted-video-renderer','ytm-promoted-sparkles-web-renderer','ytm-promoted-video-renderer',
     'ytd-promoted-sparkles-web-renderer','ytd-in-feed-ad-layout-renderer','ytd-banner-promo-renderer',
@@ -51,7 +62,8 @@
     }
   }
   const style = document.createElement('style');
-  style.textContent = css.join(',') + '{display:none!important;visibility:hidden!important;height:0!important;}';
+  // Separate rules keep an unsupported selector from disabling the entire list.
+  style.textContent = css.map(s=>s+'{display:none!important;visibility:hidden!important;height:0!important;}').join('\n');
   const mount = () => {
     if (!document.documentElement) return;
     try {

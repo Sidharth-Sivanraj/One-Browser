@@ -15,6 +15,7 @@ $compiler = Get-ChildItem 'C:\Program Files (x86)\Microsoft Visual Studio','C:\P
 if (!$compiler) { throw 'Visual Studio Build Tools with Roslyn required.' }
 $dest=if ($TestBuild) {'.build\win-test'} else {'dist\OneBrowser'}
 New-Item -ItemType Directory -Force "$dest\assets" | Out-Null
+& .\vpn\build.ps1 -Platform windows -Destination "$PWD\$dest"
 Copy-Item .build\assets\* "$dest\assets" -Force
 Copy-Item "$package\lib\net462\Microsoft.Web.WebView2.Core.dll","$package\lib\net462\Microsoft.Web.WebView2.WinForms.dll","$package\runtimes\win-x64\native\WebView2Loader.dll","$package\LICENSE.txt","$package\NOTICE.txt" $dest -Force
 Add-Type -AssemblyName System.Drawing
@@ -29,7 +30,8 @@ $f=[System.IO.File]::Create("$PWD\.build\one.ico")
 [Drawing.Icon]::FromHandle($bmp.GetHicon()).Save($f)
 $f.Dispose()
 $bmp.Dispose()
-$extra=if($TestBuild){@('/define:TEST','tests\WindowsSmoke.cs')}else{@()}
+$extra=@('windows\OpenVpn.cs')
+if($TestBuild){$extra+=@('/define:TEST','tests\WindowsSmoke.cs')}
 & $compiler /nologo /target:winexe /platform:x64 /utf8output /codepage:65001 /optimize+ /win32icon:.build\one.ico /resource:windows\Ethernet.ps1,Ethernet.ps1 /out:"$dest\OneBrowser.exe" /reference:System.Windows.Forms.dll,System.Drawing.dll,System.Web.Extensions.dll /reference:"$dest\Microsoft.Web.WebView2.Core.dll" /reference:"$dest\Microsoft.Web.WebView2.WinForms.dll" windows\Policy.cs windows\Browser.cs windows\Network.cs @extra
 if($LASTEXITCODE){throw 'Compilation failed'}
 if (!$TestBuild) {

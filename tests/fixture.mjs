@@ -3,6 +3,10 @@ import {readFileSync} from 'node:fs';
 const article='<article><h1>The evening lake</h1><div class="ad-banner">Ad should be invisible</div><p>The mountains were glowing in the last light of the day. Long shadows fell across the lake and the water turned from pink to dark blue.</p></article>';
 const first = new Set();
 const server=createServer((req,res)=>{
+  if(req.url==='/playlist'){
+    res.writeHead(200,{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store'});
+    res.end(readFileSync(new URL('playlist.html',import.meta.url)));return;
+  }
   if(req.url==='/first-video'||req.url.startsWith('/watch?')){
     res.writeHead(200,{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store'});
     res.end(readFileSync(new URL('first-video.html',import.meta.url)));return;

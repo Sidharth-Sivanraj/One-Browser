@@ -1,10 +1,12 @@
 // The trusted shell never sends a launch URL to a page until the selected network is ready.
 let networkLock=false,networkBusy=false,launchAddress='',networkMessage='',lastCheck='',androidProfile=false;
+let openVpnActive=false;
 function options(){
   return prefs.network||{vpn:false,mac:false,profiles:[],pool:[],rotate:false};
 }
 function routeLabel(){
   if(networkLock)return 'Paused';
+  if(openVpnActive)return 'OpenVPN';
   if(options().vpn)return 'VPN on';
   if(route)return 'Proxy';
   return options().mac?'MAC on':'Off';
@@ -30,9 +32,21 @@ function chooseRoute(list,last){
 }
 function networkSettings(){
   const n=options();
+  if(openVpnActive){
+    dialog('routes','globe','VPN & network',
+      '<p id="netStatus">OpenVPN connected · Browser only</p>'+
+      '<p>Web traffic uses your profile for this session. Closing the browser disconnects it. Disconnecting closes all tabs and clears site data.</p>'+
+      '<button class="primary" data-act="stopOpenVpn">Disconnect OpenVPN</button>');
+    return;
+  }
   const toggle=(id,label,on)=>'<label class="net-option"><span>'+label+'</span><input id="'+id+'" type="checkbox" role="switch" '+(on?'checked':'')+'></label>';
   dialog('routes','globe','VPN & network',
     '<p id="netStatus" role="status">'+esc(networkMessage||lastCheck||('Current route · '+(route||'System network')))+'</p>'+
+    '<details id="openVpn"><summary>Built-in OpenVPN · Browser only</summary>'+
+    '<p>For Proton VPN, sign in at account.protonvpn.com in your usual browser. Under Downloads, get a current .ovpn file for a single server. Find your OpenVPN credentials under Account. Use a trusted profile only.</p>'+
+    '<p>This session uses a local proxy for web traffic. Other apps and some real-time connections are outside the tunnel. Connecting closes tabs, clears site data and checks the exit using ipify. Your login is kept in memory for this session.</p>'+
+    (n.vpn||n.rotate||n.mac||route?'<p>Turn off launch options and clear proxies, then apply before connecting.</p>':
+      '<button class="primary" data-act="setupOpenVpn">Import .ovpn and connect</button>')+'</details>'+
     toggle('vpnOn','VPN on launch',n.vpn)+
     '<div id="vpnConfig">'+(mobile?
       '<p>'+ (androidProfile?'An IKEv2 profile is saved by Android.':'Add a provider’s IKEv2 account. Android stores your VPN credentials.')+'</p>'+
@@ -79,10 +93,10 @@ function startNetwork(n,pool,startup){
   if(networkBusy)return;
   networkLock=networkBusy=true;
   networkMessage='';
-  const verify=!!(n.vpn||n.rotate);
+  const verify=!!(n.vpn||n.rotate||n.openvpn);
   // Persist explicit opt-in before starting so a failed check cannot be bypassed by restarting.
   const restore=!!options().mac&&!n.mac;
-  if((verify||n.mac)&&!restore){
+  if(!n.openvpn&&(verify||n.mac)&&!restore){
     prefs.network=n;save();
   }
   pendingRoute={n,pool,verify,remaining:[...(n.vpn?n.profiles:pool)],tried:0};
@@ -95,7 +109,16 @@ function tryRoute(startup,restore){
   const profile=n.vpn?selected:'',proxy=n.vpn?'':selected;
   Object.assign(pendingRoute,{profile,proxy,remaining:remaining.filter(v=>v!==selected)});
   pendingRoute.tried++;
-  send('network',{startup,profile,proxy,verify,vpn:n.vpn,mac:n.mac,restore});
+  send('network',{startup,profile,proxy,verify,vpn:n.vpn,mac:n.mac,restore,openvpn:!!n.openvpn});
+}
+function switchOpenVpn(connect){
+  startNetwork({vpn:false,mac:false,profiles:[],pool:[],rotate:false,openvpn:connect},[],false);
+}
+function openVpnLost(){
+  if(!openVpnActive||networkBusy)return;
+  openVpnActive=false;networkLock=true;
+  networkMessage='OpenVPN disconnected. Browsing paused. Reconnect or apply system settings.';
+  networkSettings();
 }
 function finishNetwork(msg){
   if(!pendingRoute)return;
@@ -109,16 +132,20 @@ function finishNetwork(msg){
     }
   }
   networkBusy=false;pendingRoute=null;
+  openVpnActive=false;
   if(error){
     networkMessage='Browsing paused. '+error;
     if(profile||proxy)n.last=profile||proxy;
-    if((verify||n.mac)&&!(options().mac&&!n.mac)){prefs.network=n;save();}
+    if(!n.openvpn&&(verify||n.mac)&&!(options().mac&&!n.mac)){prefs.network=n;save();}
     networkSettings();return;
   }
   lastCheck=verify?(n.tag?'Public IPv4 changed at the last check.':'First IPv4 check complete. Future launches require a different address.'):'';
   n.tag=verify?msg.tag:'';
   n.last=profile||proxy;
-  if(verify||n.mac){if(!verify)n.last='';prefs.network=n;}else delete prefs.network;
+  if(n.openvpn){
+    openVpnActive=true;
+    lastCheck='OpenVPN connected · Browser only';
+  }else if(verify||n.mac){if(!verify)n.last='';prefs.network=n;}else delete prefs.network;
   networkMessage='';routes=pool;route=proxy;
   save();send('networkReady');networkLock=false;
   firstVideo.reset();

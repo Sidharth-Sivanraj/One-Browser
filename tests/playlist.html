@@ -1,0 +1,24 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clip 1</title>
+<style>body{margin:0;background:#10131d;color:white;font:20px sans-serif}video{width:100%;max-height:65vh}button{padding:12px}</style>
+<video muted autoplay playsinline></video>
+<button aria-label="Next video">Next video</button><span></span>
+<script>
+const v=document.querySelector('video'),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+canvas.width=640;canvas.height=360;
+let clip=0;
+function draw(){
+  ctx.fillStyle=['#66468a','#216456','#3539a9'][clip%3];ctx.fillRect(0,0,640,360);
+  ctx.fillStyle='#fff';ctx.font='bold 70px sans-serif';ctx.fillText(document.title,215,185);
+  ctx.fillRect(Date.now()/10%640,330,24,6);
+}
+function next(){
+  document.title='Clip '+(++clip);
+  document.querySelector('span').textContent=' '+document.title;
+  draw();v.srcObject=canvas.captureStream(10);v.play().catch(()=>{});
+  if(navigator.mediaSession)navigator.mediaSession.metadata=new MediaMetadata({title:document.title,artist:'Local playlist'});
+}
+document.querySelector('button').onclick=next;
+v.onclick=()=>v.play();
+setInterval(draw,100);next();
+</script>
